@@ -5,7 +5,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https:///api/:path*"
+      "destination": "https://project-musubi-production.up.railway.app/api/:path*"
     },
     {
       "source": "/(.*)",
