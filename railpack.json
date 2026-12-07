@@ -3,11 +3,17 @@
   "provider": "node",
   "steps": {
     "install": {
-      "commands": ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --include=dev"]
+      "commands": [
+        { "src": ".", "dest": "." },
+        "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --include=dev"
+      ]
     },
     "build": {
       "inputs": [{ "step": "install" }],
-      "commands": ["npm run build -w @animatch/engine"]
+      "commands": [
+        { "src": ".", "dest": "." },
+        "npm run build -w @animatch/engine"
+      ]
     }
   },
   "deploy": {
