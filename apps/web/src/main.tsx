@@ -28,6 +28,11 @@ import {
   Music,
   Gamepad2,
   MapPin,
+  Tv,
+  LayoutGrid,
+  BookmarkCheck,
+  Layers,
+  Eye,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -49,7 +54,10 @@ import {
   type GenreOptionsData,
   type TagSortMode,
 } from './components/GenreSelector';
-import { MusubiPortal } from './components/MusubiPortal';
+import { YomiExperience, type YomiSubTab } from './components/MusubiPortal';
+import { OtoMatchOrbit, type OtoSubTab } from './components/OtoMatchOrbit';
+import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExperience';
+import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -97,6 +105,52 @@ async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
 }
 
 type Tab = 'discover' | 'swipe' | 'library' | 'profile' | 'benchmark';
+type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi';
+
+const APP_META: Record<AppId, { mark: string; name: string; subtitle: string; short: string }> = {
+  animatch: { mark: 'A', name: 'AniMatch', subtitle: 'CURATED ARCHIVE', short: 'Anime' },
+  yomi: { mark: '読', name: 'YomiMatch', subtitle: 'MANGA & LIGHT NOVEL', short: 'Đọc' },
+  oto: { mark: '音', name: 'OtoMatch', subtitle: 'MIDNIGHT SONIC ORBIT', short: 'Nghe' },
+  play: { mark: '遊', name: 'PlayMatch', subtitle: 'VISUAL NOVEL CONSOLE', short: 'Chơi' },
+  tabi: { mark: '旅', name: 'TabiMatch', subtitle: 'SEICHI JUNREI', short: 'Đi' },
+};
+
+function parseHashRoute(): {
+  app: AppId;
+  tab: Tab;
+  yomiTab: YomiSubTab;
+  otoTab: OtoSubTab;
+  playTab: PlaySubTab;
+  tabiTab: TabiSubTab;
+} {
+  const defaults = {
+    app: 'animatch' as AppId,
+    tab: 'discover' as Tab,
+    yomiTab: 'swipe' as YomiSubTab,
+    otoTab: 'orbit' as OtoSubTab,
+    playTab: 'discover' as PlaySubTab,
+    tabiTab: 'streetview' as TabiSubTab,
+  };
+  if (typeof window === 'undefined') return defaults;
+  const parts = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const rawApp = parts[0] as AppId | undefined;
+  const rawSub = parts[1];
+  if (rawApp === 'animatch' || rawApp === 'yomi' || rawApp === 'oto' || rawApp === 'play' || rawApp === 'tabi') {
+    defaults.app = rawApp;
+    if (rawApp === 'animatch' && (rawSub === 'discover' || rawSub === 'swipe' || rawSub === 'library' || rawSub === 'profile' || rawSub === 'benchmark')) {
+      defaults.tab = rawSub;
+    } else if (rawApp === 'yomi' && (rawSub === 'swipe' || rawSub === 'catalog' || rawSub === 'saved')) {
+      defaults.yomiTab = rawSub;
+    } else if (rawApp === 'oto' && (rawSub === 'orbit' || rawSub === 'catalog' || rawSub === 'mixtape')) {
+      defaults.otoTab = rawSub;
+    } else if (rawApp === 'play' && (rawSub === 'discover' || rawSub === 'shelves' || rawSub === 'saved')) {
+      defaults.playTab = rawSub;
+    } else if (rawApp === 'tabi' && (rawSub === 'streetview' || rawSub === 'map')) {
+      defaults.tabiTab = rawSub;
+    }
+  }
+  return defaults;
+}
 type SortOption = 'default' | 'score' | 'popular' | 'newest' | 'title';
 type OptionsData = GenreOptionsData;
 
@@ -148,57 +202,34 @@ function Poster({ anime }: { anime: Anime }) {
   );
 }
 
-function Logo({ onEasterEgg }: { onEasterEgg?: () => void }) {
-  const [taps, setTaps] = useState(0);
-  const [burstId, setBurstId] = useState(0);
-  const timerRef = React.useRef<number | undefined>(undefined);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
-    },
-    []
-  );
-
-  const handleTap = () => {
-    setBurstId((b) => b + 1);
-    if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
-    const next = taps + 1;
-    if (next >= 5 && onEasterEgg) {
-      setTaps(0);
-      onEasterEgg();
-      return;
-    }
-    setTaps(next >= 5 ? 0 : next);
-    timerRef.current = window.setTimeout(() => setTaps(0), 3500);
-  };
-
-  const chargeLevel = Math.min(4, taps);
-
+function Logo({
+  app = 'animatch',
+  onSelectHome,
+}: {
+  app?: AppId;
+  onSelectHome?: () => void;
+}) {
+  const meta = APP_META[app];
   return (
-    <button type="button" className={'brand brand-interactive charge-' + chargeLevel} onClick={handleTap} aria-label="AniMatch">
+    <button
+      type="button"
+      className={'brand brand-interactive app-brand-' + app}
+      onClick={onSelectHome}
+      aria-label={meta.name}
+    >
       <motion.div
-        key={burstId}
+        key={app}
         className="brand-mark"
-        initial={burstId > 0 ? { scale: 0.9 } : false}
-        animate={{ scale: 1 }}
+        initial={{ scale: 0.9, opacity: 0.7 }}
+        animate={{ scale: 1, opacity: 1 }}
         whileTap={{ scale: 0.92 }}
         transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
       >
-        A
-        {burstId > 0 && (
-          <motion.i
-            key={'ring-' + burstId}
-            className="brand-spark-ring"
-            initial={{ scale: 0.85, opacity: 0.85 }}
-            animate={{ scale: 1.45, opacity: 0 }}
-            transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
-          />
-        )}
+        {meta.mark}
       </motion.div>
       <div className="brand-wordmark">
-        <strong>AniMatch</strong>
-        <small>CURATED ARCHIVE</small>
+        <strong>{meta.name}</strong>
+        <small>{meta.subtitle}</small>
       </div>
     </button>
   );
@@ -808,7 +839,13 @@ function applyOptimisticVibe(prev: VibeData, anime: Anime | undefined, action: A
 const DECK_SIZE = 14;
 
 function App() {
-  const [tab, setTab] = useState<Tab>('discover');
+  const initialRoute = useMemo(() => parseHashRoute(), []);
+  const [activeApp, setActiveApp] = useState<AppId>(initialRoute.app);
+  const [tab, setTab] = useState<Tab>(initialRoute.tab);
+  const [yomiTab, setYomiTab] = useState<YomiSubTab>(initialRoute.yomiTab);
+  const [otoTab, setOtoTab] = useState<OtoSubTab>(initialRoute.otoTab);
+  const [playTab, setPlayTab] = useState<PlaySubTab>(initialRoute.playTab);
+  const [tabiTab, setTabiTab] = useState<TabiSubTab>(initialRoute.tabiTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [options, setOptions] = useState<OptionsData>(EMPTY_OPTIONS);
   const [deck, setDeck] = useState<Recommendation[]>([]);
@@ -828,12 +865,38 @@ function App() {
   const [catalog, setCatalog] = useState<Anime[]>([]);
 
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [musubiOpen, setMusubiOpen] = useState(false);
-  const [musubiDomain, setMusubiDomain] = useState<'yomi' | 'oto' | 'play' | 'tabi'>('yomi');
-  const openMusubi = (domain: 'yomi' | 'oto' | 'play' | 'tabi') => {
-    setMusubiDomain(domain);
-    setMusubiOpen(true);
-  };
+
+  const activeSubKey =
+    activeApp === 'animatch'
+      ? tab
+      : activeApp === 'yomi'
+      ? yomiTab
+      : activeApp === 'oto'
+      ? otoTab
+      : activeApp === 'play'
+      ? playTab
+      : tabiTab;
+
+  useEffect(() => {
+    const nextHash = `#/${activeApp}/${activeSubKey}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [activeApp, activeSubKey]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute();
+      setActiveApp(parsed.app);
+      setTab(parsed.tab);
+      setYomiTab(parsed.yomiTab);
+      setOtoTab(parsed.otoTab);
+      setPlayTab(parsed.playTab);
+      setTabiTab(parsed.tabiTab);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const [vibe, setVibe] = useState<VibeData>({ genres: [], themes: [], visual: [], lastLikeGenres: [], likes: 0, passes: 0, total: 0 });
   const [pivot, setPivot] = useState<{ active: boolean; reason: string | null }>({ active: false, reason: null });
 
@@ -1181,70 +1244,116 @@ function App() {
         ].find((x) => x.id === expanded)
       : null;
 
-  const nav: [Tab, React.ReactNode, string][] = [
-    ['discover', <Compass size={16} strokeWidth={1.5} />, 'Discover'],
-    ['swipe', <Flame size={16} strokeWidth={1.5} />, 'Swipe Mode'],
-    ['library', <BookMarked size={16} strokeWidth={1.5} />, 'My Library'],
-    ['profile', <Settings2 size={16} strokeWidth={1.5} />, 'Preferences'],
-    ['benchmark', <ChartColumn size={16} strokeWidth={1.5} />, 'Benchmark'],
+  const appSuite: [AppId, React.ReactNode, string][] = [
+    ['animatch', <Tv size={15} strokeWidth={1.5} />, 'AniMatch'],
+    ['yomi', <BookOpen size={15} strokeWidth={1.5} />, 'YomiMatch'],
+    ['oto', <Music size={15} strokeWidth={1.5} />, 'OtoMatch'],
+    ['play', <Gamepad2 size={15} strokeWidth={1.5} />, 'PlayMatch'],
+    ['tabi', <MapPin size={15} strokeWidth={1.5} />, 'TabiMatch'],
   ];
 
-  const musubiNav: ['yomi' | 'oto' | 'play' | 'tabi', React.ReactNode, string][] = [
-    ['yomi', <BookOpen size={16} strokeWidth={1.5} />, 'YomiMatch'],
-    ['oto', <Music size={16} strokeWidth={1.5} />, 'OtoMatch'],
-    ['play', <Gamepad2 size={16} strokeWidth={1.5} />, 'PlayMatch'],
-    ['tabi', <MapPin size={16} strokeWidth={1.5} />, 'TabiMatch'],
-  ];
+  const currentSidebarNav: Array<{ key: string; icon: React.ReactNode; label: string; active: boolean; onSelect: () => void }> =
+    activeApp === 'animatch'
+      ? [
+          { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: 'Discover', active: tab === 'discover', onSelect: () => setTab('discover') },
+          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe Mode', active: tab === 'swipe', onSelect: () => setTab('swipe') },
+          { key: 'library', icon: <BookMarked size={16} strokeWidth={1.5} />, label: 'My Library', active: tab === 'library', onSelect: () => setTab('library') },
+          { key: 'profile', icon: <Settings2 size={16} strokeWidth={1.5} />, label: 'Preferences', active: tab === 'profile', onSelect: () => setTab('profile') },
+          { key: 'benchmark', icon: <ChartColumn size={16} strokeWidth={1.5} />, label: 'Benchmark', active: tab === 'benchmark', onSelect: () => setTab('benchmark') },
+        ]
+      : activeApp === 'yomi'
+      ? [
+          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe & Blind Hook', active: yomiTab === 'swipe', onSelect: () => setYomiTab('swipe') },
+          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Catalog & Graph', active: yomiTab === 'catalog', onSelect: () => setYomiTab('catalog') },
+          { key: 'saved', icon: <BookmarkCheck size={16} strokeWidth={1.5} />, label: 'Reading List', active: yomiTab === 'saved', onSelect: () => setYomiTab('saved') },
+        ]
+      : activeApp === 'oto'
+      ? [
+          { key: 'orbit', icon: <Music size={16} strokeWidth={1.5} />, label: 'Sonic Orbit', active: otoTab === 'orbit', onSelect: () => setOtoTab('orbit') },
+          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Track Catalog', active: otoTab === 'catalog', onSelect: () => setOtoTab('catalog') },
+          { key: 'mixtape', icon: <Heart size={16} strokeWidth={1.5} />, label: 'Session Tape', active: otoTab === 'mixtape', onSelect: () => setOtoTab('mixtape') },
+        ]
+      : activeApp === 'play'
+      ? [
+          { key: 'discover', icon: <SlidersHorizontal size={16} strokeWidth={1.5} />, label: 'Interactive Console', active: playTab === 'discover', onSelect: () => setPlayTab('discover') },
+          { key: 'shelves', icon: <Layers size={16} strokeWidth={1.5} />, label: 'Niche Shelves', active: playTab === 'shelves', onSelect: () => setPlayTab('shelves') },
+          { key: 'saved', icon: <BookmarkCheck size={16} strokeWidth={1.5} />, label: 'Saved & Played', active: playTab === 'saved', onSelect: () => setPlayTab('saved') },
+        ]
+      : [
+          { key: 'streetview', icon: <Eye size={16} strokeWidth={1.5} />, label: '360° Street View', active: tabiTab === 'streetview', onSelect: () => setTabiTab('streetview') },
+          { key: 'map', icon: <MapPin size={16} strokeWidth={1.5} />, label: 'Pilgrimage Map', active: tabiTab === 'map', onSelect: () => setTabiTab('map') },
+        ];
+
+  const handleSelectHome = () => {
+    if (activeApp === 'animatch') setTab('discover');
+    else if (activeApp === 'yomi') setYomiTab('swipe');
+    else if (activeApp === 'oto') setOtoTab('orbit');
+    else if (activeApp === 'play') setPlayTab('discover');
+    else setTabiTab('streetview');
+  };
 
   return (
     <MotionConfig reducedMotion="user">
       <GlobalApiProgressBar />
       <div className="layout">
         <aside className="sidebar">
-          <Logo onEasterEgg={() => openMusubi('yomi')} />
-          <nav>
-            {nav.map(([k, icon, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-label={label}
-                title={label}
-                className={'nav-button ' + (tab === k ? 'active' : '')}
-                onClick={() => setTab(k)}
-              >
-                <div className="nav-content">
-                  {icon}
-                  <span className="nav-label-text">{label}</span>
-                </div>
-                {tab === k && (
-                  <motion.div
-                    layoutId="sidebar-nav-indicator"
-                    className="nav-indicator"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                  />
-                )}
-              </button>
-            ))}
-          </nav>
-          <div className="sidebar-musubi">
-            <div className="sidebar-section-label">PROJECT MUSUBI</div>
-            <div className="sidebar-musubi-nav">
-              {musubiNav.map(([domainKey, icon, label]) => (
+          <Logo app={activeApp} onSelectHome={handleSelectHome} />
+          <div className="sidebar-apps-block">
+            <div className="sidebar-section-label">MUSUBI SUITE</div>
+            <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
+              {appSuite.map(([appId, icon, label]) => (
                 <button
-                  key={domainKey}
+                  key={appId}
                   type="button"
+                  role="tab"
+                  aria-selected={activeApp === appId}
                   aria-label={label}
                   title={label}
-                  className="nav-button nav-button-musubi"
-                  onClick={() => openMusubi(domainKey)}
+                  className={'nav-button app-switch-btn ' + (activeApp === appId ? 'active' : '')}
+                  onClick={() => setActiveApp(appId)}
                 >
                   <div className="nav-content">
                     {icon}
                     <span className="nav-label-text">{label}</span>
                   </div>
+                  {activeApp === appId && (
+                    <motion.div
+                      layoutId="sidebar-app-indicator"
+                      className="nav-indicator nav-indicator-musubi"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    />
+                  )}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="sidebar-subnav-block">
+            <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
+            <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
+              {currentSidebarNav.map((item) => (
+                <button
+                  key={`${activeApp}-${item.key}`}
+                  type="button"
+                  aria-label={item.label}
+                  title={item.label}
+                  className={'nav-button ' + (item.active ? 'active' : '')}
+                  onClick={item.onSelect}
+                >
+                  <div className="nav-content">
+                    {item.icon}
+                    <span className="nav-label-text">{item.label}</span>
+                  </div>
+                  {item.active && (
+                    <motion.div
+                      layoutId="sidebar-nav-indicator"
+                      className="nav-indicator"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    />
+                  )}
+                </button>
+              ))}
+            </nav>
           </div>
           <div className="sidebar-bottom">
             <div className="sidebar-stats">
@@ -1261,7 +1370,13 @@ function App() {
                 <span>SAVED</span>
               </div>
             </div>
-            <button className="profile-button" onClick={() => setTab('profile')}>
+            <button
+              className="profile-button"
+              onClick={() => {
+                setActiveApp('animatch');
+                setTab('profile');
+              }}
+            >
               <div className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</div>
               <div>
                 <b>{profile.displayName}</b>
@@ -1275,7 +1390,7 @@ function App() {
         <main>
           <div className="topbar">
             <div className="breadcrumb">
-              ANIMATCH <span>/</span> {tab.toUpperCase()}
+              {APP_META[activeApp].name.toUpperCase()} <span>/</span> {activeSubKey.toUpperCase()}
             </div>
             <div className="topbar-right">
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
@@ -1296,13 +1411,29 @@ function App() {
           <div className="page">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={tab}
+                key={activeApp === 'animatch' ? 'animatch-' + tab : 'app-' + activeApp}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               >
-                {tab === 'discover' && (
+                {activeApp === 'yomi' && (
+                  <YomiExperience apiFetch={api} activeTab={yomiTab} onTabChange={setYomiTab} />
+                )}
+
+                {activeApp === 'oto' && (
+                  <OtoMatchOrbit apiFetch={api} activeTab={otoTab} onTabChange={setOtoTab} />
+                )}
+
+                {activeApp === 'play' && (
+                  <PlayMatchExperience apiFetch={api} activeTab={playTab} onTabChange={setPlayTab} />
+                )}
+
+                {activeApp === 'tabi' && (
+                  <TabiMatchView apiFetch={api} activeTab={tabiTab} onTabChange={setTabiTab} />
+                )}
+
+                {activeApp === 'animatch' && tab === 'discover' && (
                   <>
                     <DiscoverHero
                       featured={heroFeatured}
@@ -1483,7 +1614,7 @@ function App() {
                   </>
                 )}
 
-                {tab === 'swipe' && (
+                {activeApp === 'animatch' && tab === 'swipe' && (
                   <SwipeExperience
                     deck={deck}
                     vibe={vibe}
@@ -1497,7 +1628,7 @@ function App() {
                   />
                 )}
 
-                {tab === 'library' && (
+                {activeApp === 'animatch' && tab === 'library' && (
                   <>
                     <div className="section-head">
                       <h1>My Library.</h1>
@@ -1581,7 +1712,7 @@ function App() {
                   </>
                 )}
 
-                {tab === 'profile' && (
+                {activeApp === 'animatch' && tab === 'profile' && (
                   <ProfileEditor
                     profile={profile}
                     options={options}
@@ -1594,7 +1725,7 @@ function App() {
                   />
                 )}
 
-                {tab === 'benchmark' && (
+                {activeApp === 'animatch' && tab === 'benchmark' && (
                   <>
                     <h1>Benchmark Suite.</h1>
                     <p className="muted">Benchmark chuyên sâu chạy độc lập bằng Node.js, không ảnh hưởng tới profile của bạn.</p>
@@ -1633,18 +1764,6 @@ function App() {
               onClose={() => setExpanded(null)}
               onBookmark={() => void bookmark(expandedAnime.id)}
               franchise={<FranchiseNotice animeId={expandedAnime.id} onChanged={() => void refresh()} />}
-            />
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
-          {musubiOpen && (
-            <MusubiPortal
-              key="musubi-portal"
-              apiFetch={api}
-              displayName={profile.displayName}
-              initialDomain={musubiDomain}
-              onExit={() => setMusubiOpen(false)}
             />
           )}
         </AnimatePresence>

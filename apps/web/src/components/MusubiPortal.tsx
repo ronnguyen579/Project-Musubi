@@ -830,6 +830,392 @@ function YomiSwipeStage({
   );
 }
 
+export type YomiSubTab = 'swipe' | 'catalog' | 'saved';
+
+export interface YomiExperienceProps {
+  apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
+  activeTab?: YomiSubTab;
+  onTabChange?: (tab: YomiSubTab) => void;
+}
+
+/** Standalone YomiMatch workspace (Manga & Light Novel) integrated directly into the main app shell. */
+export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperienceProps) {
+  const [data, setData] = useState<YomiBridgeResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [viewMode, setViewModeState] = useState<YomiSubTab>(activeTab ?? 'swipe');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'MANGA' | 'NOVEL'>('all');
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (activeTab && activeTab !== viewMode) {
+      setViewModeState(activeTab);
+    }
+  }, [activeTab, viewMode]);
+
+  const setViewMode = useCallback(
+    (next: YomiSubTab) => {
+      setViewModeState(next);
+      onTabChange?.(next);
+    },
+    [onTabChange]
+  );
+
+  const swipedYomiIdsRef = useRef<Set<number>>(new Set());
+  const yomiSyncChainRef = useRef<Promise<void>>(Promise.resolve());
+  const yomiEpochRef = useRef(0);
+  const yomiPendingRef = useRef(0);
+
+  const loadYomi = useCallback(
+    async (silent = false, forceRefresh = false) => {
+      if (!silent) {
+        yomiEpochRef.current += 1;
+        swipedYomiIdsRef.current.clear();
+        setLoading(true);
+      }
+      setError('');
+      try {
+        const res = await apiFetch<YomiBridgeResponse>(forceRefresh ? '/api/musubi/yomi?refresh=1' : '/api/musubi/yomi');
+        if (silent) {
+          setData((prev) => {
+            if (!prev) return res;
+            const currentTop = prev.deck[0] && !swipedYomiIdsRef.current.has(prev.deck[0].id) ? prev.deck[0] : null;
+            const freshDeck = res.deck.filter(
+              (item) => !swipedYomiIdsRef.current.has(item.id) && item.id !== currentTop?.id
+            );
+            return { ...res, deck: currentTop ? [currentTop, ...freshDeck] : freshDeck };
+          });
+        } else {
+          setData(res);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [apiFetch]
+  );
+
+  useEffect(() => {
+    void loadYomi();
+  }, [loadYomi]);
+
+  const selectedItem = useMemo(() => {
+    if (selectedItemId === null || !data) return null;
+    return [...data.deck, ...data.adaptations, ...data.coldStart].find((x) => x.id === selectedItemId) ?? null;
+  }, [data, selectedItemId]);
+
+  const handleYomiAction = useCallback(
+    async (item: YomiItem, action: YomiAction) => {
+      const epoch = yomiEpochRef.current;
+      swipedYomiIdsRef.current.add(item.id);
+      if (action === 'want') toast.success(`Đã lưu "${item.title}" vào Reading List`);
+      else if (action === 'read') toast.info(`Đã đánh dấu đã đọc "${item.title}"`);
+
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextSaved =
+          action === 'want' || action === 'read'
+            ? [
+                {
+                  yomiId: item.id,
+                  action,
+                  format: item.format,
+                  title: item.title,
+                  genres: item.genres,
+                  themes: item.themes,
+                  imageUrl: item.imageUrl,
+                },
+                ...prev.saved.filter((s) => s.yomiId !== item.id),
+              ]
+            : prev.saved;
+        const delta = action === 'want' ? 1.25 : action === 'read' ? 0.65 : -0.85;
+        return {
+          ...prev,
+          deck: prev.deck.filter((d) => d.id !== item.id),
+          saved: nextSaved,
+          yomiRadar: {
+            genres: applyOptimisticRadarAxes(prev.yomiRadar.genres, item.genres, delta, 8),
+            themes: applyOptimisticRadarAxes(prev.yomiRadar.themes, item.themes, delta * 0.85, 8),
+            formats: applyOptimisticRadarAxes(prev.yomiRadar.formats, [item.formatLabel], delta * 0.8, 5),
+          },
+          feedbackStats: {
+            wants: prev.feedbackStats.wants + (action === 'want' ? 1 : 0),
+            reads: prev.feedbackStats.reads + (action === 'read' ? 1 : 0),
+            passes: prev.feedbackStats.passes + (action === 'pass' ? 1 : 0),
+            total: prev.feedbackStats.total + 1,
+          },
+        };
+      });
+
+      yomiPendingRef.current += 1;
+      yomiSyncChainRef.current = yomiSyncChainRef.current
+        .catch(() => {})
+        .then(async () => {
+          try {
+            await apiFetch('/api/musubi/yomi/feedback', {
+              method: 'POST',
+              body: JSON.stringify({
+                yomiId: item.id,
+                action,
+                format: item.format,
+                title: item.title,
+                genres: item.genres,
+                themes: item.themes,
+                imageUrl: item.imageUrl,
+              }),
+            });
+          } catch (e) {
+            swipedYomiIdsRef.current.delete(item.id);
+            toast.error(String(e));
+            void loadYomi(false);
+            return;
+          } finally {
+            yomiPendingRef.current = Math.max(0, yomiPendingRef.current - 1);
+          }
+          if (epoch !== yomiEpochRef.current || yomiPendingRef.current > 0) return;
+          await loadYomi(true);
+        });
+    },
+    [apiFetch, loadYomi]
+  );
+
+  const handleYomiUndo = useCallback(async () => {
+    yomiEpochRef.current += 1;
+    setBusy(true);
+    try {
+      await yomiSyncChainRef.current.catch(() => {});
+      swipedYomiIdsRef.current.clear();
+      await apiFetch('/api/musubi/yomi/undo', { method: 'POST', body: '{}' });
+      const res = await apiFetch<YomiBridgeResponse>('/api/musubi/yomi');
+      setData(res);
+      toast.info('Đã hoàn tác lượt YomiMatch gần nhất');
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [apiFetch]);
+
+  const handleSubmitReview = useCallback(
+    async (yomiId: number, score: number, summary: string) => {
+      try {
+        await apiFetch('/api/musubi/yomi/reviews', {
+          method: 'POST',
+          body: JSON.stringify({ yomiId, score, summary }),
+        });
+        await loadYomi(true);
+        toast.success('Đã đăng bài review của bạn lên YomiMatch.');
+      } catch (e) {
+        toast.error(String(e));
+        throw e;
+      }
+    },
+    [apiFetch, loadYomi]
+  );
+
+  const filterList = useCallback(
+    (items: YomiItem[]) => {
+      if (formatFilter === 'all') return items;
+      return items.filter((x) => x.format === formatFilter);
+    },
+    [formatFilter]
+  );
+
+  const deck = useMemo(() => filterList(data?.deck ?? []), [data?.deck, filterList]);
+  const adaptations = useMemo(() => filterList(data?.adaptations ?? []), [data?.adaptations, filterList]);
+  const coldStart = useMemo(() => filterList(data?.coldStart ?? []), [data?.coldStart, filterList]);
+
+  const dnaSummary = useMemo(() => {
+    const parts = [
+      ...(data?.dna.topGenres ?? []).slice(0, 3),
+      ...(data?.dna.topThemes ?? []).slice(0, 2),
+      ...(data?.dna.topVisual ?? []).slice(0, 2).map((v) => formatVisualStyleTag(v)),
+    ];
+    return parts.join(' · ');
+  }, [data?.dna]);
+
+  return (
+    <div className="yomi-workspace">
+      <div className="musubi-context-bar">
+        <div className="musubi-context-left">
+          <span className="musubi-context-label">Anime DNA →</span>
+          <span className="musubi-context-tags">{dnaSummary || 'Đang đồng bộ hồ sơ gu…'}</span>
+        </div>
+        <div className="musubi-context-right">
+          <span>
+            <strong>{data?.adaptations.length ?? 0}</strong> bản gốc
+          </span>
+          <span>
+            <strong>{data?.coldStart.length ?? 0}</strong> CF
+          </span>
+          <span>
+            {data?.source === 'anilist'
+              ? 'AniList Live'
+              : data?.source === 'cache'
+              ? 'Cached'
+              : data?.source === 'offline-fallback'
+              ? 'Offline'
+              : 'Weaving'}
+          </span>
+          <button type="button" className="quiet" onClick={() => void loadYomi(false, true)} disabled={loading}>
+            <RefreshCw size={12} strokeWidth={1.5} /> Làm mới CF
+          </button>
+        </div>
+      </div>
+
+      {data?.warning && <div className="musubi-warning">{data.warning}</div>}
+      {error && <div className="musubi-warning">{error}</div>}
+
+      <div className="yomi-controls">
+        <div className="yomi-view-tabs" role="tablist" aria-label="Chế độ YomiMatch">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'swipe'}
+            className={'yomi-vtab ' + (viewMode === 'swipe' ? 'active' : '')}
+            onClick={() => setViewMode('swipe')}
+          >
+            <Flame size={14} strokeWidth={1.5} /> Swipe &amp; Blind Hook ({deck.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'catalog'}
+            className={'yomi-vtab ' + (viewMode === 'catalog' ? 'active' : '')}
+            onClick={() => setViewMode('catalog')}
+          >
+            <LayoutGrid size={14} strokeWidth={1.5} /> Catalog &amp; Knowledge Graph
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'saved'}
+            className={'yomi-vtab ' + (viewMode === 'saved' ? 'active' : '')}
+            onClick={() => setViewMode('saved')}
+          >
+            <BookmarkCheck size={14} strokeWidth={1.5} /> Reading List ({data?.saved.length ?? 0})
+          </button>
+        </div>
+        <div className="yomi-filter-pills" role="group" aria-label="Lọc định dạng YomiMatch">
+          {(['all', 'MANGA', 'NOVEL'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={'chip mini ' + (formatFilter === f ? 'picked' : '')}
+              onClick={() => setFormatFilter(f)}
+            >
+              {f === 'all' ? 'Tất cả' : f === 'MANGA' ? 'Manga' : 'Light Novel'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="musubi-loading">
+          <Compass size={22} strokeWidth={1.5} className="spin-slow" />
+          <InlineConceptProgress
+            gerund="Weaving"
+            caption="Đang chạy Cross-Domain Collaborative Filtering & tải Reader Reviews từ AniList…"
+          />
+        </div>
+      ) : viewMode === 'swipe' ? (
+        <YomiSwipeStage
+          deck={deck}
+          radar={data?.yomiRadar ?? { genres: [], themes: [], formats: [] }}
+          feedbackStats={data?.feedbackStats ?? { wants: 0, passes: 0, reads: 0, total: 0 }}
+          busy={busy}
+          modalOpen={selectedItem !== null}
+          onAction={handleYomiAction}
+          onUndo={handleYomiUndo}
+          onOpenDetail={(item) => setSelectedItemId(item.id)}
+        />
+      ) : viewMode === 'saved' ? (
+        <section className="yomi-section">
+          <div className="yomi-section-head">
+            <div>
+              <h3>Danh sách đọc ({data?.saved.length ?? 0})</h3>
+              <p>Các bộ Manga &amp; Light Novel bạn đã chọn Muốn đọc hoặc Đã đọc (làm tín hiệu User-KNN).</p>
+            </div>
+          </div>
+          {(data?.saved ?? []).length > 0 ? (
+            <div className="saved-yomi-list">
+              {(data?.saved ?? []).map((s) => (
+                <div key={`${s.action}-${s.yomiId}`} className="saved-yomi-row">
+                  <span className={'yomi-format ' + (s.format === 'NOVEL' ? 'novel' : 'manga')}>
+                    {s.format === 'NOVEL' ? 'Light Novel' : 'Manga'}
+                  </span>
+                  <strong>{s.title}</strong>
+                  <span className="muted">{s.genres.slice(0, 3).join(' · ')}</span>
+                  <span className={'saved-status ' + s.action}>{s.action === 'want' ? 'Muốn đọc' : 'Đã đọc'}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="yomi-empty-note">Chưa có bộ nào trong Reading List. Hãy quẹt phải ở mục Swipe để lưu.</div>
+          )}
+        </section>
+      ) : (
+        <>
+          <section className="yomi-section">
+            <div className="yomi-section-head">
+              <div>
+                <h3>Đọc tiếp từ Anime đã thích (Knowledge Graph)</h3>
+                <p>
+                  Truy vết trực tiếp cạnh <code>SOURCE / ADAPTATION</code> kèm Reader Reviews từ AniList.
+                </p>
+              </div>
+              <span className="mono muted" style={{ fontSize: 11 }}>
+                {adaptations.length} TÁC PHẨM
+              </span>
+            </div>
+            {adaptations.length > 0 ? (
+              <div className="yomi-grid">
+                {adaptations.map((item) => (
+                  <YomiCard key={`src-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                ))}
+              </div>
+            ) : (
+              <div className="yomi-empty-note">Không có bản Manga/Light Novel khớp bộ lọc hiện tại.</div>
+            )}
+          </section>
+
+          <section className="yomi-section">
+            <div className="yomi-section-head">
+              <div>
+                <h3>Collaborative Filtering &amp; Đề xuất cộng đồng</h3>
+                <p>
+                  Kết hợp bình chọn <code>recommendations</code> của cộng đồng AniList, Local User-KNN và Anime Taste DNA.
+                </p>
+              </div>
+              <span className="mono muted" style={{ fontSize: 11 }}>
+                {coldStart.length} GỢI Ý
+              </span>
+            </div>
+            {coldStart.length > 0 ? (
+              <div className="yomi-grid">
+                {coldStart.map((item) => (
+                  <YomiCard key={`cold-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                ))}
+              </div>
+            ) : (
+              <div className="yomi-empty-note">Không có gợi ý khớp bộ lọc hiện tại.</div>
+            )}
+          </section>
+        </>
+      )}
+
+      <AnimatePresence>
+        {selectedItem && (
+          <YomiDetailModal item={selectedItem} onClose={() => setSelectedItemId(null)} onSubmitReview={handleSubmitReview} />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 /** Secret Musubi (結び) Cross-Domain Ecosystem Portal unlocked via 5 clicks on the A logo. */
 export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', onExit }: MusubiPortalProps) {
   const [revealDone, setRevealDone] = useState(false);

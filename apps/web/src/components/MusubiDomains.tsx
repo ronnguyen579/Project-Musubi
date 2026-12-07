@@ -758,12 +758,36 @@ export function OtoMatchView({ apiFetch }: { apiFetch: <T>(path: string, opt?: R
   );
 }
 
+export type TabiSubTab = 'streetview' | 'map';
+
 /** TabiMatch: Japanese Travel Monograph with smooth swipe + Side-by-Side Embedded Street View / Map. */
-export function TabiMatchView({ apiFetch }: { apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T> }) {
+export function TabiMatchView({
+  apiFetch,
+  activeTab,
+  onTabChange,
+}: {
+  apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
+  activeTab?: TabiSubTab;
+  onTabChange?: (tab: TabiSubTab) => void;
+}) {
   const [data, setData] = useState<TabiBridgeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [mapMode, setMapMode] = useState<'streetview' | 'map'>('streetview');
+  const [mapMode, setMapModeState] = useState<TabiSubTab>(activeTab ?? 'streetview');
+
+  useEffect(() => {
+    if (activeTab && activeTab !== mapMode) {
+      setMapModeState(activeTab);
+    }
+  }, [activeTab, mapMode]);
+
+  const setMapMode = useCallback(
+    (next: TabiSubTab) => {
+      setMapModeState(next);
+      onTabChange?.(next);
+    },
+    [onTabChange]
+  );
 
   const swipedRef = useRef<Set<string>>(new Set());
   const syncChainRef = useRef<Promise<void>>(Promise.resolve());

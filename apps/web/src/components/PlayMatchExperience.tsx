@@ -70,10 +70,16 @@ const LENGTH_BUCKETS: Array<{ id: PlayLengthBucket; label: string }> = [
 
 const PAGE_STEP = 24;
 
+export type PlaySubTab = 'discover' | 'shelves' | 'saved';
+
 export function PlayMatchExperience({
   apiFetch,
+  activeTab,
+  onTabChange,
 }: {
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
+  activeTab?: PlaySubTab;
+  onTabChange?: (tab: PlaySubTab) => void;
 }) {
   const [data, setData] = useState<PlayBridgeResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,7 +120,19 @@ export function PlayMatchExperience({
   const [vndbImportingId, setVndbImportingId] = useState<number | null>(null);
 
   // Active sub-view filter: 'discover' | 'shelves' | 'saved'
-  const [subTab, setSubTab] = useState<'discover' | 'shelves' | 'saved'>('discover');
+  const [subTab, setSubTabState] = useState<PlaySubTab>(activeTab ?? 'discover');
+  useEffect(() => {
+    if (activeTab && activeTab !== subTab) {
+      setSubTabState(activeTab);
+    }
+  }, [activeTab, subTab]);
+  const setSubTab = useCallback(
+    (next: PlaySubTab) => {
+      setSubTabState(next);
+      onTabChange?.(next);
+    },
+    [onTabChange]
+  );
   const [searchQuery, setSearchQuery] = useState('');
 
   const spotlightRef = useRef<HTMLDivElement | null>(null);

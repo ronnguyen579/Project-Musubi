@@ -411,7 +411,7 @@ p {
 .sidebar nav {
   display: grid;
   gap: 2px;
-  margin-top: 44px;
+  margin-top: 0;
 }
 
 .nav-button {
@@ -457,8 +457,21 @@ p {
   background: var(--accent);
 }
 
-.sidebar-musubi {
-  margin-top: 20px;
+.nav-indicator-musubi {
+  background: #d94c3a;
+}
+
+.sidebar-apps-block {
+  margin-top: 24px;
+}
+
+.sidebar-app-switcher {
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-subnav-block {
+  margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -471,13 +484,22 @@ p {
   color: var(--ink-muted);
 }
 
-.sidebar-musubi-nav {
-  display: grid;
-  gap: 2px;
+.app-switch-btn.active {
+  color: var(--ink-primary);
+  background: rgba(217, 76, 58, 0.1);
 }
 
-.nav-button-musubi:hover {
-  color: #e86a58;
+.app-brand-yomi .brand-mark,
+.app-brand-oto .brand-mark,
+.app-brand-play .brand-mark,
+.app-brand-tabi .brand-mark {
+  border-color: rgba(217, 76, 58, 0.55);
+  color: #f3ede2;
+}
+
+.yomi-workspace {
+  display: grid;
+  gap: 16px;
 }
 
 .sidebar-bottom {
@@ -4591,15 +4613,18 @@ main {
   .sidebar nav {
     margin-top: 0;
     display: flex;
-    justify-content: space-between;
+    justify-content: space-around;
   }
-  .sidebar-musubi {
-    margin-top: 6px;
-    padding-top: 6px;
+  .sidebar-apps-block {
+    margin-top: 0;
   }
-  .sidebar-musubi-nav {
+  .sidebar-app-switcher {
     display: flex;
     justify-content: space-between;
+  }
+  .sidebar-subnav-block {
+    margin-top: 6px;
+    padding-top: 6px;
   }
   .nav-button {
     padding: 10px 12px;

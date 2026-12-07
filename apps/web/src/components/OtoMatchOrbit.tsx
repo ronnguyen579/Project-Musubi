@@ -75,19 +75,38 @@ function formatSec(s: number): string {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
+export type OtoSubTab = 'orbit' | 'catalog' | 'mixtape';
+
 export function OtoMatchOrbit({
   apiFetch,
+  activeTab,
+  onTabChange,
 }: {
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
+  activeTab?: OtoSubTab;
+  onTabChange?: (tab: OtoSubTab) => void;
 }) {
   const [data, setData] = useState<OtoBridgeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [transitionMode, setTransitionMode] = useState<OtoTransitionMode>('wait');
   const [volume, setVolume] = useState(0.85);
-  const [linerTab, setLinerTab] = useState<'meaning' | 'lyrics' | 'mixtape'>('meaning');
+  const [linerTab, setLinerTab] = useState<'meaning' | 'lyrics' | 'mixtape'>(activeTab === 'mixtape' ? 'mixtape' : 'meaning');
   const [showYoutube, setShowYoutube] = useState(false);
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(activeTab === 'catalog');
+
+  useEffect(() => {
+    if (!activeTab) return;
+    if (activeTab === 'catalog') {
+      setCatalogOpen(true);
+    } else if (activeTab === 'mixtape') {
+      setCatalogOpen(false);
+      setLinerTab('mixtape');
+    } else {
+      setCatalogOpen(false);
+      setLinerTab((prev) => (prev === 'mixtape' ? 'meaning' : prev));
+    }
+  }, [activeTab]);
   const [catalogGenre, setCatalogGenre] = useState('');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [syncingOtoDb, setSyncingOtoDb] = useState(false);
@@ -801,7 +820,15 @@ export function OtoMatchOrbit({
                   <Youtube size={14} strokeWidth={1.6} /> Bản đầy đủ YT
                 </button>
               )}
-              <button type="button" className="quiet" onClick={() => setCatalogOpen((v) => !v)}>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  const next = !catalogOpen;
+                  setCatalogOpen(next);
+                  onTabChange?.(next ? 'catalog' : linerTab === 'mixtape' ? 'mixtape' : 'orbit');
+                }}
+              >
                 <ListMusic size={14} strokeWidth={1.5} /> Kho ({allTracks.length})
               </button>
             </div>
@@ -884,7 +911,14 @@ export function OtoMatchOrbit({
               >
                 <div className="oto-satellites-head" style={{ marginBottom: 10 }}>
                   <h4>Kho nhạc Nhật Bản ({filteredCatalog.length} / {allTracks.length} bài)</h4>
-                  <button type="button" className="quiet" onClick={() => setCatalogOpen(false)}>
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => {
+                      setCatalogOpen(false);
+                      onTabChange?.(linerTab === 'mixtape' ? 'mixtape' : 'orbit');
+                    }}
+                  >
                     <X size={13} /> Đóng
                   </button>
                 </div>
@@ -975,7 +1009,10 @@ export function OtoMatchOrbit({
               role="tab"
               aria-selected={linerTab === 'meaning'}
               className={'chip mini ' + (linerTab === 'meaning' ? 'picked' : '')}
-              onClick={() => setLinerTab('meaning')}
+              onClick={() => {
+                setLinerTab('meaning');
+                onTabChange?.('orbit');
+              }}
             >
               <BookText size={12} /> Ý nghĩa &amp; DNA
             </button>
@@ -984,7 +1021,10 @@ export function OtoMatchOrbit({
               role="tab"
               aria-selected={linerTab === 'lyrics'}
               className={'chip mini ' + (linerTab === 'lyrics' ? 'picked' : '')}
-              onClick={() => setLinerTab('lyrics')}
+              onClick={() => {
+                setLinerTab('lyrics');
+                onTabChange?.('orbit');
+              }}
             >
               <Music size={12} /> Lời bài hát
             </button>
@@ -993,7 +1033,10 @@ export function OtoMatchOrbit({
               role="tab"
               aria-selected={linerTab === 'mixtape'}
               className={'chip mini ' + (linerTab === 'mixtape' ? 'picked' : '')}
-              onClick={() => setLinerTab('mixtape')}
+              onClick={() => {
+                setLinerTab('mixtape');
+                onTabChange?.('mixtape');
+              }}
             >
               <Headphones size={12} /> Mixtape ({data?.saved.length ?? 0})
             </button>
