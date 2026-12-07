@@ -33,6 +33,7 @@ import {
   BookmarkCheck,
   Layers,
   Eye,
+  LogIn,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -58,6 +59,7 @@ import { YomiExperience, type YomiSubTab } from './components/MusubiPortal';
 import { OtoMatchOrbit, type OtoSubTab } from './components/OtoMatchOrbit';
 import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExperience';
 import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
+import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -327,10 +329,12 @@ function DiscoverHero({
 function Intro({
   options,
   onCreate,
+  onOpenAuth,
   busy,
 }: {
   options: OptionsData;
   onCreate: (p: Omit<Profile, 'id'> & { watchedAnimeIds?: number[] }) => void;
+  onOpenAuth?: () => void;
   busy: boolean;
 }) {
   const [name, setName] = useState('Anime Explorer');
@@ -405,9 +409,16 @@ function Intro({
     <div className="intro">
       <header>
         <Logo />
-        <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.1em' }}>
-          PERSONALIZED ANIME DISCOVERY
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.1em' }}>
+            PERSONALIZED ANIME DISCOVERY
+          </span>
+          {onOpenAuth && (
+            <button type="button" className="quiet" onClick={onOpenAuth}>
+              <LogIn size={13} strokeWidth={1.5} /> Đăng nhập / Google
+            </button>
+          )}
+        </div>
       </header>
       <motion.div
         className="new-intro"
@@ -847,6 +858,8 @@ function App() {
   const [playTab, setPlayTab] = useState<PlaySubTab>(initialRoute.playTab);
   const [tabiTab, setTabiTab] = useState<TabiSubTab>(initialRoute.tabiTab);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
   const [options, setOptions] = useState<OptionsData>(EMPTY_OPTIONS);
   const [deck, setDeck] = useState<Recommendation[]>([]);
   const [history, setHistory] = useState<any[]>([]);
@@ -913,12 +926,13 @@ function App() {
       await syncChainRef.current.catch(() => {});
       swipedIdsRef.current.clear();
       const [p, r, l, v] = await Promise.all([
-        api<{ profile: Profile; history: any[] }>('/api/profile'),
+        api<{ profile: Profile; account?: AccountInfo | null; history: any[] }>('/api/profile'),
         api<{ items: Recommendation[]; pivot: { active: boolean; reason: string | null } }>(`/api/recommendations?size=${DECK_SIZE}`),
         api<any>('/api/library'),
         api<VibeData>('/api/vibe'),
       ]);
       setProfile(p.profile);
+      setAccount(p.account ?? null);
       setHistory(p.history);
       setDeck(r.items);
       setPivot(r.pivot ?? { active: false, reason: null });
@@ -1182,6 +1196,14 @@ function App() {
     applyNsfwChange(next);
   };
 
+  const handleLogout = async () => {
+    try {
+      await api('/api/auth/logout', { method: 'POST', body: '{}' });
+    } catch {}
+    localStorage.removeItem('animatch_session');
+    location.reload();
+  };
+
   const toaster = (
     <Toaster theme="dark" position="bottom-right" closeButton toastOptions={{ className: 'animatch-sonner-toast' }} />
   );
@@ -1189,7 +1211,21 @@ function App() {
     return (
       <MotionConfig reducedMotion="user">
         <GlobalApiProgressBar />
-        <Intro options={options} onCreate={create} busy={busy} />
+        <Intro options={options} onCreate={create} onOpenAuth={() => setAuthModalMode('login')} busy={busy} />
+        <AnimatePresence>
+          {authModalMode && (
+            <AuthModal
+              apiFetch={api}
+              initialMode={authModalMode}
+              onClose={() => setAuthModalMode(null)}
+              onSuccess={(acc) => {
+                setAccount(acc);
+                setAuthModalMode(null);
+                void refresh();
+              }}
+            />
+          )}
+        </AnimatePresence>
         {toaster}
       </MotionConfig>
     );
@@ -1394,6 +1430,30 @@ function App() {
             </div>
             <div className="topbar-right">
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
+              {account ? (
+                <div className="topbar-account">
+                  {account.avatarUrl ? (
+                    <img src={account.avatarUrl} alt="" className="topbar-account-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="topbar-account-dot" />
+                  )}
+                  <span className="topbar-account-email" title={account.email}>
+                    {account.email}
+                  </span>
+                  <button type="button" className="quiet topbar-logout-btn" onClick={() => void handleLogout()} title="Đăng xuất">
+                    <LogOut size={12} strokeWidth={1.5} /> Thoát
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="quiet topbar-login-btn"
+                  onClick={() => setAuthModalMode('login')}
+                  title="Đăng ký / Đăng nhập để đồng bộ hồ sơ"
+                >
+                  <LogIn size={13} strokeWidth={1.5} /> Đăng nhập
+                </button>
+              )}
               <button
                 type="button"
                 className={'nsfw-toggle ' + (profile.nsfwEnabled ? 'on' : '')}
@@ -1764,6 +1824,21 @@ function App() {
               onClose={() => setExpanded(null)}
               onBookmark={() => void bookmark(expandedAnime.id)}
               franchise={<FranchiseNotice animeId={expandedAnime.id} onChanged={() => void refresh()} />}
+            />
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {authModalMode && (
+            <AuthModal
+              apiFetch={api}
+              initialMode={authModalMode}
+              hasAnonProgress={history.length > 0}
+              onClose={() => setAuthModalMode(null)}
+              onSuccess={(acc) => {
+                setAccount(acc);
+                setAuthModalMode(null);
+                void refresh();
+              }}
             />
           )}
         </AnimatePresence>

@@ -203,3 +203,19 @@ CREATE TABLE IF NOT EXISTS oto_tracks (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS oto_tracks_year_idx ON oto_tracks(year DESC);
+
+CREATE TABLE IF NOT EXISTS user_accounts (
+ id UUID PRIMARY KEY,
+ email TEXT NOT NULL UNIQUE,
+ password_hash TEXT,
+ google_sub TEXT UNIQUE,
+ avatar_url TEXT NOT NULL DEFAULT '',
+ profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS user_sessions (
+ token_hash TEXT PRIMARY KEY,
+ account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+ profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
