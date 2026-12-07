@@ -1,5 +1,6 @@
 {
   "$schema": "https://schema.railpack.com",
+  "provider": "node",
   "steps": {
     "install": {
       "commands": ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --include=dev"]
