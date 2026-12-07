@@ -332,7 +332,7 @@ export function UnifiedLibraryHub({
       </div>
 
       {/* 5 Domain Switcher Tabs */}
-      <div className="unified-domain-tabs" role="tablist" aria-label="5 mục thư viện">
+      <div className="unified-domain-tabs" data-tour="unified-domains" role="tablist" aria-label="5 mục thư viện">
         {DOMAIN_TABS.map((t) => (
           <button
             key={t.id}
@@ -350,7 +350,7 @@ export function UnifiedLibraryHub({
       </div>
 
       {/* Pick 1 Tonight Card */}
-      <section className="tonight-pick-card">
+      <section className="tonight-pick-card" data-tour="tonight-pick">
         <div className="tonight-pick-head">
           <div>
             <span className="tonight-kicker">
@@ -410,7 +410,7 @@ export function UnifiedLibraryHub({
 
       {/* Main Split: Left = Folders / Playlists, Right = Vertical Poster Grid */}
       <div className="unified-lib-layout">
-        <aside className="lib-folders-panel">
+        <aside className="lib-folders-panel" data-tour="lib-folders">
           <div className="lib-folders-head">
             <span>
               {activeDomain === 'oto' ? <ListMusic size={14} strokeWidth={1.5} /> : <FolderPlus size={14} strokeWidth={1.5} />}{' '}

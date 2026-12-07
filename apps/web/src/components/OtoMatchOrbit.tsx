@@ -683,7 +683,7 @@ export function OtoMatchOrbit({
             </svg>
 
             {/* Center Vinyl Artwork + Tactile Play/Pause Core */}
-            <div className={'oto-vinyl-core ' + (frame.playing ? 'is-spinning' : '')}>
+            <div className={'oto-vinyl-core ' + (frame.playing ? 'is-spinning' : '')} data-tour="oto-vinyl">
               {currentTrack.artworkUrl ? (
                 <img src={currentTrack.artworkUrl} alt={currentTrack.title} className="oto-vinyl-art" />
               ) : (
@@ -763,7 +763,7 @@ export function OtoMatchOrbit({
           </AnimatePresence>
 
           {/* ORBIT CONSOLE CONTROLS (Loop mode, Transition mode, Volume, Resonate) */}
-          <div className="oto-orbit-controls">
+          <div className="oto-orbit-controls" data-tour="oto-controls">
             <div className="oto-mode-group">
               <span className="oto-mode-pill is-locked" title="Bài hiện tại tự động lặp mượt vô hạn cho đến khi bạn chọn chuyển bài">
                 <InfinityIcon size={13} strokeWidth={1.7} /> Loop vô hạn
@@ -847,7 +847,7 @@ export function OtoMatchOrbit({
           )}
 
           {/* 3 BRANCHING TRANSITION SATELLITES */}
-          <div className="oto-satellites-section">
+          <div className="oto-satellites-section" data-tour="oto-satellites">
             <div className="oto-satellites-head">
               <div>
                 <span className="kicker">BRANCHING TRANSITION SATELLITES</span>
@@ -1002,7 +1002,7 @@ export function OtoMatchOrbit({
         </section>
 
         {/* RIGHT PANEL: Vinyl Liner Notes (Story, Song Meaning, Lyrics, Vibe DNA & Mixtape) */}
-        <aside className="oto-liner-panel">
+        <aside className="oto-liner-panel" data-tour="oto-liner">
           <div className="oto-liner-tabs" role="tablist">
             <button
               type="button"

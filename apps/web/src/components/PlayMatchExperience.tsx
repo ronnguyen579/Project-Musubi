@@ -589,7 +589,7 @@ export function PlayMatchExperience({
          =================================================================== */}
       {subTab === 'discover' && spotlight && (
         <section className="play-hero-stage" ref={spotlightRef}>
-          <div className="play-hero-canvas">
+          <div className="play-hero-canvas" data-tour="play-hero">
             {showTrailer ? (
               <div className="play-hero-trailer-wrap">
                 {trailerLoading && !activeTrailerEmbed ? (
@@ -728,7 +728,7 @@ export function PlayMatchExperience({
                     <p className="play-hero-explain">{spotlight.explanation}</p>
                   </div>
 
-                  <div className="play-hero-actions">
+                  <div className="play-hero-actions" data-tour="play-hero-actions">
                     <button
                       type="button"
                       className="primary"
@@ -844,7 +844,7 @@ export function PlayMatchExperience({
           {(spotlightGallery.length > 1 || spotlightCollections.length > 0) && (
             <div className="play-hero-footer-strip">
               {spotlightGallery.length > 1 && (
-                <div className="play-cg-filmstrip" aria-label="Chọn ảnh CG màn hình ngang">
+                <div className="play-cg-filmstrip" data-tour="play-filmstrip" aria-label="Chọn ảnh CG màn hình ngang">
                   {spotlightGallery.map((shot, idx) => (
                     <button
                       key={shot.url}

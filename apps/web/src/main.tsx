@@ -64,7 +64,7 @@ import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExpe
 import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
-import { TutorialWalkthrough, type TutorialStepId } from './components/TutorialWalkthrough';
+import { TutorialWalkthrough, type TourAppId } from './components/TutorialWalkthrough';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -1338,12 +1338,20 @@ function App() {
     applyNsfwChange(next);
   };
 
-  const handleTourStepFocus = useCallback((stepId: TutorialStepId) => {
-    if (stepId === 'swipe-nav' || stepId === 'first-like') {
-      setActiveApp('animatch');
-      setTab('swipe');
-    } else if (stepId === 'suite') {
-      setActiveApp('animatch');
+  const handlePrepareTourSubTab = useCallback((app: TourAppId, subTab: string) => {
+    // Only switch sub-tabs inside the SAME active app — never force-jump back to AniMatch!
+    if (app === 'animatch') {
+      if (subTab === 'discover' || subTab === 'swipe' || subTab === 'benchmark') setTab(subTab);
+    } else if (app === 'yomi') {
+      if (subTab === 'swipe' || subTab === 'catalog' || subTab === 'saved') setYomiTab(subTab);
+    } else if (app === 'oto') {
+      if (subTab === 'orbit' || subTab === 'catalog' || subTab === 'mixtape') setOtoTab(subTab);
+    } else if (app === 'play') {
+      if (subTab === 'discover' || subTab === 'shelves' || subTab === 'saved') setPlayTab(subTab);
+    } else if (app === 'tabi') {
+      if (subTab === 'streetview' || subTab === 'map') setTabiTab(subTab);
+    } else if (app === 'account') {
+      if (subTab === 'library' || subTab === 'preferences') setAccountTab(subTab);
     }
   }, []);
 
@@ -1585,14 +1593,14 @@ function App() {
             </div>
           </div>
 
-          <div className="sidebar-subnav-block">
+          <div className="sidebar-subnav-block" data-tour="subnav-group">
             <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
             <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
               {currentSidebarNav.map((item) => (
                 <button
                   key={`${activeApp}-${item.key}`}
                   type="button"
-                  data-tour={activeApp === 'animatch' && item.key === 'swipe' ? 'swipe-nav' : undefined}
+                  data-tour={`subnav-${activeApp}-${item.key}`}
                   aria-label={item.label}
                   title={item.label}
                   className={'nav-button ' + (item.active ? 'active' : '')}
@@ -1661,13 +1669,14 @@ function App() {
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
               <button
                 type="button"
+                data-tour="topbar-help"
                 className="quiet topbar-tour-btn"
                 onClick={() => setReplayTutorial(true)}
-                title="Bật lại hướng dẫn sử dụng cầm tay chỉ việc"
+                title={`Hướng dẫn tương tác cho ${APP_META[activeApp].name}`}
               >
                 <HelpCircle size={13} strokeWidth={1.6} /> Hướng dẫn
               </button>
-              <label className="topbar-theme-picker" title="Đổi giao diện Theme">
+              <label className="topbar-theme-picker" data-tour="topbar-theme" title="Đổi giao diện Theme">
                 <Palette size={13} strokeWidth={1.6} />
                 <select
                   aria-label="Chọn Theme giao diện"
@@ -1803,7 +1812,7 @@ function App() {
                         {catalogTotal.toLocaleString()} RESULTS{totalPages > 1 ? ` · PAGE ${catalogPage}/${totalPages}` : ''}
                       </span>
                     </div>
-                    <div className="discover-filters">
+                    <div className="discover-filters" data-tour="discover-filters">
                       <div className="filters-top">
                         <label className="filter-search">
                           <Search size={15} strokeWidth={1.5} />
@@ -2043,10 +2052,13 @@ function App() {
         <AnimatePresence>
           {(!tutorialCompleted || replayTutorial) && (
             <TutorialWalkthrough
+              key={replayTutorial ? `replay-${activeApp}` : 'onboarding-tour'}
+              activeApp={replayTutorial ? activeApp : 'animatch'}
+              activeSubTab={activeSubKey}
               hasLikedAnime={hasLikedAnime}
               likedCount={likedCount}
               replayMode={replayTutorial}
-              onStepFocus={handleTourStepFocus}
+              onPrepareSubTab={handlePrepareTourSubTab}
               onComplete={(goToSwipe) => void completeTutorial(goToSwipe)}
               onCloseReplay={() => setReplayTutorial(false)}
             />
@@ -2197,7 +2209,7 @@ function ProfileEditor({
       <p>Tùy chỉnh thông tin tài khoản cá nhân, đổi mật khẩu, và tinh chỉnh gu thưởng thức chung cho cả 5 phân hệ.</p>
 
       {account && (
-        <form className="account-profile-card" onSubmit={handleSaveAccount}>
+        <form className="account-profile-card" data-tour="account-avatar-upload" onSubmit={handleSaveAccount}>
           <div className="account-banner" style={{ borderColor: bannerColor, background: `linear-gradient(120deg, ${bannerColor}24, transparent 70%)` }}>
             {avatarUrl ? (
               <img src={avatarUrl} alt={name} className="account-avatar-lg" referrerPolicy="no-referrer" />
@@ -2368,7 +2380,7 @@ function ProfileEditor({
         nsfwEnabled={nsfw}
       />
 
-      <div className="pref-section-card">
+      <div className="pref-section-card" data-tour="exclude-tags">
         <h3>EXCLUDE TAGS · LOẠI TRỪ KHÔNG MONG MUỐN ({excludedGenres.length + excludedThemes.length} ĐÃ CHẶN)</h3>
         <p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>
           Các thể loại hoặc chủ đề được chọn bên dưới sẽ bị <strong>loại hoàn toàn</strong> khỏi deck gợi ý Swipe Mode.

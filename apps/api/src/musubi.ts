@@ -903,7 +903,7 @@ const MANGA_FIELDS = `
 /** Build live YomiMatch recommendations with Want-seeded Community CF, Reader Reviews, Local User-KNN,
  *  official JP/EN reading links, and continuous unseen deck expansion. */
 export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput): Promise<YomiBridgeResponse> {
- const seedIds = input.seedAnime.slice(0, 3).map(a => a.id);
+ const seedIds = input.seedAnime.slice(0, 6).map(a => a.id);
  const adaptPre = buildYomiAdaptationState(input.userYomiFeedback ?? []);
  // Use user's latest Want/Read YomiMatch swipes as live Manga-to-Manga CF seeds!
  const recentPositiveYomi = adaptPre.saved.slice(0, 3);
@@ -924,7 +924,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
  });
  const poolCacheKey = `pool:${input.profile.id}:${tasteSig}`;
  const exactCacheKey = JSON.stringify({
-  v: 4,
+  v: 5,
   s: [...seedIds].sort((a, b) => a - b),
   w: [...wantSeedIds].sort((a, b) => a - b),
   b: Math.floor(seenYomiIds.length / 10),
@@ -1057,11 +1057,12 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
     const sourceAnime = animeById.get(malId);
     const edges = relData?.[`a${i}`]?.relations?.edges;
     if (!Array.isArray(edges) || !sourceAnime) continue;
+    const KG_REL_TYPES = new Set(['SOURCE', 'ADAPTATION', 'SIDE_STORY', 'SPIN_OFF', 'SEQUEL', 'PREQUEL']);
     for (const edge of edges) {
      const relType = String(edge?.relationType ?? '');
      const node = edge?.node;
      if (!node || node.type !== 'MANGA') continue;
-     if (relType !== 'SOURCE' && relType !== 'ADAPTATION') continue;
+     if (!KG_REL_TYPES.has(relType)) continue;
      const sourceMangaTitle = String(node?.title?.english || node?.title?.romaji || sourceAnime.title);
      const item = mapAniListNode(
       node,
@@ -1182,7 +1183,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   }
 
   const basePayload = {
-   adaptations: mergedAdaptations.slice(0, 16),
+   adaptations: mergedAdaptations.slice(0, 30),
    coldStart: mergedCold.slice(0, 80),
   };
 

@@ -589,7 +589,7 @@ export function OtoMatchView({ apiFetch }: { apiFetch: <T>(path: string, opt?: R
               </div>
             </MusubiSwipeCardStack>
 
-            <div className="swipe-dock cols-3 yomi-dock">
+            <div className="swipe-dock cols-3 yomi-dock" data-tour="tabi-dock">
               <button type="button" className="dock-btn pass" onClick={() => void swipe.commit('left')}>
                 <X size={17} strokeWidth={1.5} />
                 <span>Không hợp</span>
@@ -1058,7 +1058,7 @@ export function TabiMatchView({
               </div>
             </MusubiSwipeCardStack>
 
-            <div className="swipe-dock cols-3 yomi-dock">
+            <div className="swipe-dock cols-3 yomi-dock" data-tour="tabi-dock">
               <button type="button" className="dock-btn pass" onClick={() => void swipe.commit('left')}>
                 <X size={17} strokeWidth={1.5} />
                 <span>Skip</span>
@@ -1084,7 +1084,7 @@ export function TabiMatchView({
       {/* Right column: Street View & Map directly beside the active TabiMatch location card */}
       <div className="yomi-swipe-right">
         {spot && mapUrls && (
-          <section className="cf-panel tabi-streetview-panel" aria-label="Bản đồ Street View địa điểm">
+          <section className="cf-panel tabi-streetview-panel" data-tour="tabi-stage" aria-label="Bản đồ Street View địa điểm">
             <div className="cf-panel-head">
               <div>
                 <h4>

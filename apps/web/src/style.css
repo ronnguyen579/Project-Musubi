@@ -1974,32 +1974,50 @@ p {
   color: var(--ink-muted);
 }
 
-/* Manga Speech-Bubble Spotlight Tutorial */
+/* Manga Speech-Bubble Interactive Click-Through Spotlight Tutorial */
 .manga-tour-layer {
   position: fixed;
   inset: 0;
   z-index: 120;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
+.manga-tour-quad {
+  position: fixed;
+  background: rgba(6, 6, 10, 0.72);
+  pointer-events: auto;
+  z-index: 120;
+}
+
+.manga-tour-dim-full,
 .manga-dim-fallback {
   position: fixed;
   inset: 0;
   background: rgba(6, 6, 10, 0.74);
+  pointer-events: auto;
+  z-index: 120;
 }
 
+.manga-spotlight-ring,
 .manga-spotlight {
   position: fixed;
   pointer-events: none;
   border: 2.5px solid #d94c3a;
-  box-shadow: 0 0 0 9999px rgba(6, 6, 10, 0.72), 0 0 0 6px rgba(217, 76, 58, 0.25);
+  box-shadow: 0 0 0 4px rgba(217, 76, 58, 0.28);
   z-index: 121;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.manga-spotlight-ring.is-acked {
+  border-color: #1f7a4c;
+  box-shadow: 0 0 0 5px rgba(31, 122, 76, 0.35);
 }
 
 .manga-bubble {
   position: fixed;
   z-index: 122;
-  width: min(390px, calc(100vw - 24px));
+  pointer-events: auto;
+  width: min(400px, calc(100vw - 24px));
   background:
     radial-gradient(rgba(20, 20, 24, 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
     #faf8f2;
@@ -2008,7 +2026,7 @@ p {
   box-shadow: 7px 7px 0 #141418;
   padding: 18px 20px;
   display: grid;
-  gap: 11px;
+  gap: 10px;
 }
 
 /* Manga Speech Bubble Pointed Tail */
@@ -2239,6 +2257,162 @@ p {
   background: #141418;
   color: #faf8f2;
   box-shadow: 3px 3px 0 #d94c3a;
+}
+
+.manga-bubble-sfx {
+  position: absolute;
+  top: -15px;
+  right: 16px;
+  font-family: var(--font-jp);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 2px 9px;
+  background: #d94c3a;
+  color: #ffffff;
+  border: 1.8px solid #141418;
+  box-shadow: 2px 2px 0 #141418;
+  transform: rotate(-3deg);
+  pointer-events: none;
+}
+
+.manga-phase-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border: 1.5px solid #141418;
+  background: #f4efe2;
+  color: #141418;
+}
+
+.manga-phase-pill.adv {
+  background: #e6eefc;
+  color: #1a3a7c;
+  border-color: #1a3a7c;
+}
+
+.manga-close-btn {
+  border: 1.5px solid #141418;
+  background: #ffffff;
+  color: #141418;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.manga-bubble-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #141418;
+}
+
+.manga-bubble-body {
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #2c2a27;
+}
+
+.manga-bubble-body p {
+  margin: 0;
+}
+
+.manga-action-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1.5px solid #141418;
+  background: #fff3cd;
+  color: #141418;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manga-action-pill.is-waiting {
+  border-color: #c83e2b;
+  background: #fdeae6;
+  color: #7d1914;
+}
+
+.manga-action-pill.is-done {
+  border-color: #1f7a4c;
+  background: #d8f5e3;
+  color: #124d2f;
+}
+
+.manga-bubble-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.manga-dot {
+  flex: 1;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  background: rgba(20, 20, 24, 0.16);
+  cursor: pointer;
+}
+
+.manga-dot:disabled {
+  cursor: default;
+}
+
+.manga-dot.done {
+  background: rgba(217, 76, 58, 0.55);
+}
+
+.manga-dot.active {
+  background: #141418;
+}
+
+.manga-bubble-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.5px dashed rgba(20, 20, 24, 0.25);
+}
+
+.manga-foot-right {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.manga-btn.skip {
+  background: #f4efe2;
+  color: #33312e;
+}
+
+.manga-btn.primary-ink {
+  background: #141418;
+  color: #faf8f2;
+  box-shadow: 3px 3px 0 #d94c3a;
+}
+
+.manga-btn.primary-ink:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #d94c3a;
+}
+
+.manga-btn.primary-ink:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .manga-btn.solid:hover {
@@ -5580,6 +5754,37 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  cursor: pointer;
+}
+
+.yomi-quick-add {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(244, 240, 230, 0.35);
+  background: rgba(14, 14, 18, 0.88);
+  color: #f4f0e6;
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.yomi-quick-add:hover {
+  transform: scale(1.08);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.yomi-quick-add.is-saved {
+  background: rgba(20, 44, 32, 0.92);
+  border-color: rgba(138, 212, 176, 0.72);
+  color: #8ad4b0;
 }
 
 .yomi-poster {

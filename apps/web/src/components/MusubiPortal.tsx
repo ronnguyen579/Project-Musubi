@@ -19,6 +19,7 @@ import {
   MapPin,
   MessageSquareQuote,
   Music,
+  Plus,
   RefreshCw,
   RotateCcw,
   Send,
@@ -162,11 +163,35 @@ function ReviewList({
   );
 }
 
-/** Gallery-style Manga / Light Novel Card — clean cover, caption below. */
-function YomiCard({ item, onSelect }: { item: YomiItem; onSelect: (item: YomiItem) => void }) {
+/** Gallery-style Manga / Light Novel Card — clean cover, quick + Library button, caption below. */
+function YomiCard({
+  item,
+  savedAction,
+  onSelect,
+  onQuickSave,
+  tourQuickAdd,
+}: {
+  item: YomiItem;
+  savedAction?: YomiAction | null;
+  onSelect: (item: YomiItem) => void;
+  onQuickSave?: (item: YomiItem) => void;
+  tourQuickAdd?: boolean;
+}) {
   const isNovel = item.format === 'NOVEL';
+  const isSaved = savedAction === 'want' || savedAction === 'read';
   return (
-    <button type="button" className="yomi-card" onClick={() => onSelect(item)}>
+    <div
+      className="yomi-card"
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(item)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(item);
+        }
+      }}
+    >
       <div className="yomi-poster">
         {item.imageUrl ? (
           <img src={item.imageUrl} alt={item.title} loading="lazy" decoding="async" />
@@ -179,6 +204,25 @@ function YomiCard({ item, onSelect }: { item: YomiItem; onSelect: (item: YomiIte
           <span className={'yomi-format ' + (isNovel ? 'novel' : 'manga')}>{item.formatLabel}</span>
           <span className="yomi-match">{item.matchScore}%</span>
         </div>
+        {onQuickSave && (
+          <button
+            type="button"
+            data-tour={tourQuickAdd ? 'yomi-quick-add' : undefined}
+            className={'yomi-quick-add ' + (isSaved ? 'is-saved' : '')}
+            title={isSaved ? 'Đã có trong My Library' : 'Thêm nhanh vào My Library (Manga/LN)'}
+            aria-label={isSaved ? `Đã lưu ${item.title} vào My Library` : `Thêm ${item.title} vào My Library`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isSaved) {
+                toast.info(`"${item.title}" đã có trong My Library của bạn.`);
+                return;
+              }
+              onQuickSave(item);
+            }}
+          >
+            {isSaved ? <Check size={14} strokeWidth={2.4} /> : <Plus size={15} strokeWidth={2.4} />}
+          </button>
+        )}
       </div>
       <div className="yomi-card-caption">
         <h4>{item.title}</h4>
@@ -193,7 +237,7 @@ function YomiCard({ item, onSelect }: { item: YomiItem; onSelect: (item: YomiIte
           <span className="yomi-card-source">Từ: {item.sourceAnimeTitle}</span>
         ) : null}
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -1027,6 +1071,11 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
   const deck = useMemo(() => filterList(data?.deck ?? []), [data?.deck, filterList]);
   const adaptations = useMemo(() => filterList(data?.adaptations ?? []), [data?.adaptations, filterList]);
   const coldStart = useMemo(() => filterList(data?.coldStart ?? []), [data?.coldStart, filterList]);
+  const savedActionById = useMemo(() => {
+    const m = new Map<number, YomiAction>();
+    for (const s of data?.saved ?? []) m.set(s.yomiId, s.action);
+    return m;
+  }, [data?.saved]);
 
   const dnaSummary = useMemo(() => {
     const parts = [
@@ -1069,7 +1118,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
       {data?.warning && <div className="musubi-warning">{data.warning}</div>}
       {error && <div className="musubi-warning">{error}</div>}
 
-      <div className="yomi-controls">
+      <div className="yomi-controls" data-tour="yomi-controls">
         {activeTab ? (
           <div className="yomi-active-heading">
             <strong>
@@ -1134,16 +1183,18 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
           />
         </div>
       ) : viewMode === 'swipe' ? (
-        <YomiSwipeStage
-          deck={deck}
-          radar={data?.yomiRadar ?? { genres: [], themes: [], formats: [] }}
-          feedbackStats={data?.feedbackStats ?? { wants: 0, passes: 0, reads: 0, total: 0 }}
-          busy={busy}
-          modalOpen={selectedItem !== null}
-          onAction={handleYomiAction}
-          onUndo={handleYomiUndo}
-          onOpenDetail={(item) => setSelectedItemId(item.id)}
-        />
+        <div data-tour="yomi-swipe">
+          <YomiSwipeStage
+            deck={deck}
+            radar={data?.yomiRadar ?? { genres: [], themes: [], formats: [] }}
+            feedbackStats={data?.feedbackStats ?? { wants: 0, passes: 0, reads: 0, total: 0 }}
+            busy={busy}
+            modalOpen={selectedItem !== null}
+            onAction={handleYomiAction}
+            onUndo={handleYomiUndo}
+            onOpenDetail={(item) => setSelectedItemId(item.id)}
+          />
+        </div>
       ) : viewMode === 'saved' ? (
         <section className="yomi-section">
           <div className="yomi-section-head">
@@ -1171,12 +1222,12 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
         </section>
       ) : (
         <>
-          <section className="yomi-section">
+          <section className="yomi-section" data-tour="yomi-kg">
             <div className="yomi-section-head">
               <div>
                 <h3>Đọc tiếp từ Anime đã thích (Knowledge Graph)</h3>
                 <p>
-                  Truy vết trực tiếp cạnh <code>SOURCE / ADAPTATION</code> kèm Reader Reviews từ AniList.
+                  Truy vết trực tiếp cạnh <code>SOURCE / ADAPTATION / SPIN-OFF</code> kèm Reader Reviews từ AniList. Bấm <strong>+</strong> để lưu thẳng vào My Library.
                 </p>
               </div>
               <span className="mono muted" style={{ fontSize: 11 }}>
@@ -1185,8 +1236,15 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
             </div>
             {adaptations.length > 0 ? (
               <div className="yomi-grid">
-                {adaptations.map((item) => (
-                  <YomiCard key={`src-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                {adaptations.map((item, idx) => (
+                  <YomiCard
+                    key={`src-${item.id}`}
+                    item={item}
+                    savedAction={savedActionById.get(item.id) ?? null}
+                    onSelect={(x) => setSelectedItemId(x.id)}
+                    onQuickSave={(x) => void handleYomiAction(x, 'want')}
+                    tourQuickAdd={idx === 0}
+                  />
                 ))}
               </div>
             ) : (
@@ -1194,7 +1252,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
             )}
           </section>
 
-          <section className="yomi-section">
+          <section className="yomi-section" data-tour="yomi-collab">
             <div className="yomi-section-head">
               <div>
                 <h3>Collaborative Filtering &amp; Đề xuất cộng đồng</h3>
@@ -1208,8 +1266,15 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
             </div>
             {coldStart.length > 0 ? (
               <div className="yomi-grid">
-                {coldStart.map((item) => (
-                  <YomiCard key={`cold-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                {coldStart.map((item, idx) => (
+                  <YomiCard
+                    key={`cold-${item.id}`}
+                    item={item}
+                    savedAction={savedActionById.get(item.id) ?? null}
+                    onSelect={(x) => setSelectedItemId(x.id)}
+                    onQuickSave={(x) => void handleYomiAction(x, 'want')}
+                    tourQuickAdd={adaptations.length === 0 && idx === 0}
+                  />
                 ))}
               </div>
             ) : (
@@ -1425,6 +1490,11 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
   const deck = useMemo(() => filterList(data?.deck ?? []), [data?.deck, filterList]);
   const adaptations = useMemo(() => filterList(data?.adaptations ?? []), [data?.adaptations, filterList]);
   const coldStart = useMemo(() => filterList(data?.coldStart ?? []), [data?.coldStart, filterList]);
+  const savedActionById = useMemo(() => {
+    const m = new Map<number, YomiAction>();
+    for (const s of data?.saved ?? []) m.set(s.yomiId, s.action);
+    return m;
+  }, [data?.saved]);
 
   const domainCards = [
     { id: 'oto' as const, name: 'OtoMatch', sub: 'Japanese Music', icon: <Music size={15} strokeWidth={1.5} /> },
@@ -1617,7 +1687,7 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
                 <TabiMatchView apiFetch={apiFetch} />
               ) : (
                 <>
-                  <div className="yomi-controls">
+                  <div className="yomi-controls" data-tour="yomi-controls">
                     <div className="yomi-view-tabs" role="tablist" aria-label="Chế độ YomiMatch">
                       <button
                         type="button"
@@ -1722,7 +1792,13 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
                         {adaptations.length > 0 ? (
                           <div className="yomi-grid">
                             {adaptations.map((item) => (
-                              <YomiCard key={`src-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                              <YomiCard
+                                key={`src-${item.id}`}
+                                item={item}
+                                savedAction={savedActionById.get(item.id) ?? null}
+                                onSelect={(x) => setSelectedItemId(x.id)}
+                                onQuickSave={(x) => void handleYomiAction(x, 'want')}
+                              />
                             ))}
                           </div>
                         ) : (
@@ -1745,7 +1821,13 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
                         {coldStart.length > 0 ? (
                           <div className="yomi-grid">
                             {coldStart.map((item) => (
-                              <YomiCard key={`cold-${item.id}`} item={item} onSelect={(x) => setSelectedItemId(x.id)} />
+                              <YomiCard
+                                key={`cold-${item.id}`}
+                                item={item}
+                                savedAction={savedActionById.get(item.id) ?? null}
+                                onSelect={(x) => setSelectedItemId(x.id)}
+                                onQuickSave={(x) => void handleYomiAction(x, 'want')}
+                              />
                             ))}
                           </div>
                         ) : (

@@ -57,7 +57,7 @@ export function VibeRadar({ vibe }: { vibe: VibeData }) {
   ];
 
   return (
-    <section className="vibe-card">
+    <section className="vibe-card" data-tour="vibe-radar">
       <div className="vibe-header">
         <h3>Vibe Radar</h3>
         <span className="vibe-count">
@@ -768,7 +768,7 @@ export function SwipeExperience({
       <div className="swipe-stage">
         {card ? (
           <>
-            <div className="card-stack">
+            <div className="card-stack" data-tour="swipe-deck">
               <motion.div className="stack-card stack-back" style={{ scale: backCardScale, opacity: backCardOpacity }}>
                 {nextImage && <img src={nextImage} alt="" aria-hidden="true" draggable={false} />}
               </motion.div>
@@ -848,7 +848,7 @@ export function SwipeExperience({
               </motion.div>
             </div>
 
-            <div className="swipe-dock" role="group" aria-label="Hành động nhanh cho thẻ hiện tại">
+            <div className="swipe-dock" data-tour="swipe-actions" role="group" aria-label="Hành động nhanh cho thẻ hiện tại">
               <button
                 type="button"
                 className="dock-btn pass"
