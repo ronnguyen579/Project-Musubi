@@ -883,7 +883,7 @@ export function buildOfflineYomiFallback(input: YomiSeedInput, warning: string):
  return applyPersonalizationOverlay({ source: 'offline-fallback', warning, adaptations, coldStart }, input);
 }
 
-const MANGA_FIELDS = `
+const MANGA_FIELDS_CORE = `
  id idMal type format status chapters volumes averageScore popularity siteUrl isAdult
  startDate { year }
  title { romaji english native }
@@ -892,6 +892,10 @@ const MANGA_FIELDS = `
  coverImage { extraLarge large }
  description(asHtml: false)
  externalLinks { site url type language color notes isDisabled }
+`;
+
+const MANGA_FIELDS = `
+ ${MANGA_FIELDS_CORE}
  reviews(sort: RATING_DESC, perPage: 2) {
   nodes {
    id summary score rating ratingAmount siteUrl createdAt
@@ -903,7 +907,7 @@ const MANGA_FIELDS = `
 /** Build live YomiMatch recommendations with Want-seeded Community CF, Reader Reviews, Local User-KNN,
  *  official JP/EN reading links, and continuous unseen deck expansion. */
 export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput): Promise<YomiBridgeResponse> {
- const seedIds = input.seedAnime.slice(0, 6).map(a => a.id);
+ const seedIds = input.seedAnime.slice(0, 12).map(a => a.id);
  const adaptPre = buildYomiAdaptationState(input.userYomiFeedback ?? []);
  // Use user's latest Want/Read YomiMatch swipes as live Manga-to-Manga CF seeds!
  const recentPositiveYomi = adaptPre.saved.slice(0, 3);
@@ -924,7 +928,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
  });
  const poolCacheKey = `pool:${input.profile.id}:${tasteSig}`;
  const exactCacheKey = JSON.stringify({
-  v: 5,
+  v: 6,
   s: [...seedIds].sort((a, b) => a - b),
   w: [...wantSeedIds].sort((a, b) => a - b),
   b: Math.floor(seenYomiIds.length / 10),
@@ -976,21 +980,24 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   const seenAdaptationIds = new Set<number>();
   const idMalByYomi = new Map<number, number | null>();
 
-  // 1) Build 2-Hop Anime->Manga Graph + Live Yomi Want->Manga Community CF query
-  const aliasParts: string[] = [];
-  for (let i = 0; i < seedIds.length; i++) {
-   aliasParts.push(`a${i}: Media(idMal: ${seedIds[i]}, type: ANIME) {
-    idMal
-    relations {
-     edges {
-      relationType
-      node {
-       ${MANGA_FIELDS}
-       recommendations(sort: RATING_DESC, perPage: 4) {
-        nodes {
-         rating
-         mediaRecommendation {
-          ${MANGA_FIELDS}
+  // 1) Build 2-Hop Anime->Manga Graph + Live Yomi Want->Manga Community CF using Page(idMal_in)
+  //    Using Page(idMal_in) instead of aliased Media(idMal) prevents a single missing AniList ID from failing the whole query!
+  const relQueryParts: string[] = [];
+  if (seedIds.length > 0) {
+   relQueryParts.push(`seeds: Page(page: 1, perPage: ${Math.max(12, seedIds.length)}) {
+    media(idMal_in: $seedIds, type: ANIME) {
+     idMal
+     relations {
+      edges {
+       relationType
+       node {
+        ${MANGA_FIELDS}
+        recommendations(sort: RATING_DESC, perPage: 3) {
+         nodes {
+          rating
+          mediaRecommendation {
+           ${MANGA_FIELDS_CORE}
+          }
          }
         }
        }
@@ -999,20 +1006,28 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
     }
    }`);
   }
-  for (let j = 0; j < wantSeedIds.length; j++) {
-   aliasParts.push(`y${j}: Media(id: ${wantSeedIds[j]}, type: MANGA) {
-    id
-    title { romaji english }
-    recommendations(sort: RATING_DESC, perPage: 6) {
-     nodes {
-      rating
-      mediaRecommendation {
-       ${MANGA_FIELDS}
+  if (wantSeedIds.length > 0) {
+   relQueryParts.push(`wants: Page(page: 1, perPage: ${Math.max(6, wantSeedIds.length)}) {
+    media(id_in: $wantSeedIds, type: MANGA) {
+     id
+     title { romaji english }
+     recommendations(sort: RATING_DESC, perPage: 6) {
+      nodes {
+       rating
+       mediaRecommendation {
+        ${MANGA_FIELDS_CORE}
+       }
       }
      }
     }
    }`);
   }
+  const relQuery = relQueryParts.length > 0
+   ? `query (${seedIds.length > 0 ? '$seedIds: [Int]' : ''}${seedIds.length > 0 && wantSeedIds.length > 0 ? ', ' : ''}${wantSeedIds.length > 0 ? '$wantSeedIds: [Int]' : ''}) { ${relQueryParts.join('\n')} }`
+   : null;
+  const relVars: Record<string, unknown> = {};
+  if (seedIds.length > 0) relVars.seedIds = seedIds;
+  if (wantSeedIds.length > 0) relVars.wantSeedIds = wantSeedIds;
 
   // 2) Broad Genre/Theme/Format discovery pool excluding already-swiped & adaptation IDs
   const excludeIds = [...new Set([...seenYomiIds, ...seedIds])].slice(-120);
@@ -1036,12 +1051,36 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
 
   // Run 2-Hop CF query and Broad Discovery query in parallel so one slow query never blocks the other
   const [relSettled, coldSettled] = await Promise.allSettled([
-   aliasParts.length > 0 ? queryAniList(`query { ${aliasParts.join('\n')} }`, {}) : Promise.resolve(null),
+   relQuery ? queryAniList(relQuery, relVars) : Promise.resolve(null),
    queryAniList(coldQuery, coldVars),
   ]);
 
-  const relData = relSettled.status === 'fulfilled' ? relSettled.value : null;
+  let relData = relSettled.status === 'fulfilled' ? relSettled.value : null;
   const coldData = coldSettled.status === 'fulfilled' ? coldSettled.value : null;
+
+  // Lightweight Knowledge-Graph fallback if the 2-hop query hit AniList complexity/timeout
+  if (!relData && seedIds.length > 0) {
+   try {
+    const lightKgQuery = `query ($seedIds: [Int]) {
+     seeds: Page(page: 1, perPage: ${Math.max(12, seedIds.length)}) {
+      media(idMal_in: $seedIds, type: ANIME) {
+       idMal
+       relations {
+        edges {
+         relationType
+         node {
+          ${MANGA_FIELDS_CORE}
+         }
+        }
+       }
+      }
+     }
+    }`;
+    relData = await queryAniList(lightKgQuery, { seedIds });
+   } catch {
+    // Keep going with coldData if AniList rate-limited
+   }
+  }
 
   if (!relData && !coldData) {
    const errReason =
@@ -1052,10 +1091,11 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
 
   if (relData) {
    const animeById = new Map(input.seedAnime.map(a => [a.id, a]));
-   for (let i = 0; i < seedIds.length; i++) {
-    const malId = seedIds[i];
+   const seedMediaList = Array.isArray(relData?.seeds?.media) ? relData.seeds.media : [];
+   for (const mediaNode of seedMediaList) {
+    const malId = Number(mediaNode?.idMal);
     const sourceAnime = animeById.get(malId);
-    const edges = relData?.[`a${i}`]?.relations?.edges;
+    const edges = mediaNode?.relations?.edges;
     if (!Array.isArray(edges) || !sourceAnime) continue;
     const KG_REL_TYPES = new Set(['SOURCE', 'ADAPTATION', 'SIDE_STORY', 'SPIN_OFF', 'SEQUEL', 'PREQUEL']);
     for (const edge of edges) {
@@ -1092,9 +1132,11 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
     }
    }
 
-   for (let j = 0; j < wantSeedIds.length; j++) {
-    const yNode = relData?.[`y${j}`];
-    const fromTitle = String(yNode?.title?.english || yNode?.title?.romaji || recentPositiveYomi[j]?.title || 'Bộ bạn chọn');
+   const wantMediaList = Array.isArray(relData?.wants?.media) ? relData.wants.media : [];
+   for (const yNode of wantMediaList) {
+    const yId = Number(yNode?.id);
+    const matchedWant = recentPositiveYomi.find(s => s.yomiId === yId);
+    const fromTitle = String(yNode?.title?.english || yNode?.title?.romaji || matchedWant?.title || 'Bộ bạn chọn');
     const recNodes = Array.isArray(yNode?.recommendations?.nodes) ? yNode.recommendations.nodes : [];
     for (const rec of recNodes) {
      const votes = Number(rec?.rating ?? 0);
@@ -1187,7 +1229,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
    coldStart: mergedCold.slice(0, 80),
   };
 
-  if (db && (basePayload.adaptations.length > 0 || basePayload.coldStart.length > 0)) {
+  if (db && (relData !== null || seedIds.length === 0) && (basePayload.adaptations.length > 0 || basePayload.coldStart.length > 0)) {
    try {
     await Promise.all([
      db.query(
@@ -1239,13 +1281,15 @@ export function extractAnimeTasteDna(
  for (const g of profile.genres) bump(gScore, g, 1.5);
  for (const t of profile.themes) bump(tScore, t, 1.5);
 
- const seedAnime: Anime[] = [];
+ const likedSeeds: Anime[] = [];
+ const watchedSeeds: Anime[] = [];
  const ordered = [...latest.values()].reverse();
  for (const item of ordered) {
   const anime = byId.get(item.animeId);
   if (!anime) continue;
   const w = item.action === 'like' ? 1.4 : item.action === 'watched' ? 0.8 : -0.7;
-  if (item.action === 'like' || item.action === 'watched') seedAnime.push(anime);
+  if (item.action === 'like') likedSeeds.push(anime);
+  else if (item.action === 'watched') watchedSeeds.push(anime);
   for (const g of new Set(anime.genres)) bump(gScore, g, w);
   for (const t of new Set(anime.themes)) bump(tScore, t, w);
   for (const v of new Set(getAnimeVisualStyles(anime))) bump(vScore, v, w);
@@ -1259,7 +1303,7 @@ export function extractAnimeTasteDna(
    .map(([k]) => k);
 
  return {
-  seedAnime: seedAnime.slice(0, 8),
+  seedAnime: [...likedSeeds, ...watchedSeeds].slice(0, 14),
   topGenres: top(gScore, 6),
   topThemes: top(tScore, 6),
   topVisual: top(vScore, 5),
