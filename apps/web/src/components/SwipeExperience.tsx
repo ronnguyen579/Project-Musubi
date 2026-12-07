@@ -123,8 +123,8 @@ export function VibeRadar({ vibe }: { vibe: VibeData }) {
                   key={t}
                   points={ring(t)}
                   fill="none"
-                  stroke="rgba(244,242,236,0.12)"
-                  strokeWidth="0.75"
+                  stroke="var(--border-strong)"
+                  strokeWidth="0.9"
                 />
               ))}
               {axes.map((a, i) => {
@@ -136,8 +136,8 @@ export function VibeRadar({ vibe }: { vibe: VibeData }) {
                     y1={cy}
                     x2={x}
                     y2={y}
-                    stroke="rgba(244,242,236,0.09)"
-                    strokeWidth="0.75"
+                    stroke="var(--border-hairline)"
+                    strokeWidth="0.85"
                   />
                 );
               })}
@@ -149,13 +149,13 @@ export function VibeRadar({ vibe }: { vibe: VibeData }) {
                   transition={{ type: 'spring', stiffness: 280, damping: 26 }}
                   style={{ transformOrigin: `${cx}px ${cy}px` }}
                   points={points.map((x) => x.join(',')).join(' ')}
-                  stroke="#c9b795"
-                  strokeWidth="1.5"
-                  fill="rgba(201,183,149,0.15)"
+                  stroke="var(--accent)"
+                  strokeWidth="1.75"
+                  fill="var(--accent-soft)"
                 />
               ) : n === 2 ? (
                 <line
-                  stroke="#c9b795"
+                  stroke="var(--accent)"
                   strokeWidth="2"
                   x1={points[0][0]}
                   y1={points[0][1]}
@@ -175,12 +175,12 @@ export function VibeRadar({ vibe }: { vibe: VibeData }) {
                       y={y - 2.5}
                       width="5"
                       height="5"
-                      fill={a.score < 0 ? '#c86d73' : '#f4f2ec'}
+                      fill={a.score < 0 ? 'var(--sem-negative)' : 'var(--ink-primary)'}
                     />
                     <text
                       x={lx}
                       y={ly}
-                      fill="#9c9992"
+                      fill="var(--ink-secondary)"
                       textAnchor={anchor}
                       dominantBaseline="middle"
                       fontSize="9.5"

@@ -618,7 +618,7 @@ export function OtoMatchOrbit({
                         y1={a.y}
                         x2={b.x}
                         y2={b.y}
-                        stroke={passed ? 'var(--accent)' : 'rgba(244,242,236,0.16)'}
+                        stroke={passed ? 'var(--accent)' : 'var(--border-strong)'}
                         strokeWidth={1.6}
                       />
                     );

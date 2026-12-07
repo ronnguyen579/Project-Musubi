@@ -2359,7 +2359,7 @@ main {
   align-items: center;
   justify-content: space-between;
   padding: 0 44px;
-  background: rgba(10, 10, 12, 0.92);
+  background: var(--bg-scrim);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-hairline);
 }
@@ -3608,12 +3608,12 @@ main {
   padding: 4px 8px;
   border-radius: var(--radius-none);
   background: rgba(10, 10, 12, 0.84);
-  border: 1px solid var(--border-hairline);
+  border: 1px solid rgba(244, 242, 236, 0.18);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: var(--ink-primary);
+  color: #f4f2ec;
 }
 
 .mono-badge.score {
@@ -6701,6 +6701,15 @@ main {
   min-height: 360px;
   background: #08080a;
   overflow: hidden;
+  --ink-primary: #f4f2ec;
+  --ink-secondary: rgba(244, 242, 236, 0.84);
+  --ink-muted: rgba(244, 242, 236, 0.65);
+  --border-hairline: rgba(244, 242, 236, 0.16);
+  --border-subtle: rgba(244, 242, 236, 0.1);
+  --border-strong: rgba(244, 242, 236, 0.34);
+  --bg-surface: rgba(17, 17, 20, 0.86);
+  --bg-elevated: rgba(24, 24, 28, 0.9);
+  --bg-hover: rgba(34, 34, 40, 0.94);
 }
 
 .play-hero-img {
@@ -6775,7 +6784,7 @@ main {
 }
 
 .play-badge-tier {
-  background: rgba(17, 17, 20, 0.85);
+  background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   color: var(--ink-primary);
 }
@@ -6793,7 +6802,7 @@ main {
 .play-badge-meta,
 .play-badge-score,
 .play-badge-sentiment {
-  background: rgba(10, 10, 12, 0.78);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
   color: var(--ink-primary);
 }
@@ -7400,17 +7409,20 @@ main {
 }
 
 .play-card-tier {
-  background: rgba(10, 10, 12, 0.8);
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-primary);
+  background: rgba(10, 10, 12, 0.82);
+  border: 1px solid rgba(244, 242, 236, 0.18);
+  color: #f4f2ec;
 }
 
 .play-card-tier.tier-niche {
-  color: var(--sem-positive);
+  color: #7eb396;
   border-color: rgba(126, 179, 150, 0.45);
 }
 
 .play-card-bottom-meta {
+  --ink-primary: #f4f2ec;
+  --ink-secondary: rgba(244, 242, 236, 0.82);
+  --ink-muted: rgba(244, 242, 236, 0.65);
   position: absolute;
   left: 10px;
   right: 10px;
@@ -9056,7 +9068,7 @@ main {
   filter: drop-shadow(0 0 8px rgba(244, 242, 236, 0.7));
 }
 
-/* Center Vinyl Artwork Disc */
+/* Center Vinyl Artwork Disc (always dark backdrop for vinyl aesthetic) */
 .oto-vinyl-core {
   position: absolute;
   width: 56%;
@@ -9068,7 +9080,12 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  --ink-primary: #f4f2ec;
+  --ink-secondary: rgba(244, 242, 236, 0.82);
+  --ink-muted: rgba(244, 242, 236, 0.65);
+  --accent: #e86a58;
+  --accent-border: rgba(232, 106, 88, 0.55);
 }
 
 .oto-vinyl-art {

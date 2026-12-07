@@ -116,11 +116,11 @@ export function DomainSvgRadar({
           <motion.div key={`chart-${tab}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <svg viewBox="0 0 360 336" className="vibe-svg" role="img" aria-label={`${title} ${tab} radar`}>
               {[0.25, 0.5, 0.75, 1].map((t) => (
-                <polygon key={t} points={ring(t)} fill="none" stroke="rgba(244,242,236,0.12)" strokeWidth="0.75" />
+                <polygon key={t} points={ring(t)} fill="none" stroke="var(--border-strong)" strokeWidth="0.9" />
               ))}
               {axes.map((a, i) => {
                 const [x, y] = xy(i, r);
-                return <line key={a.name} x1={cx} y1={cy} x2={x} y2={y} stroke="rgba(244,242,236,0.09)" strokeWidth="0.75" />;
+                return <line key={a.name} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--border-hairline)" strokeWidth="0.85" />;
               })}
               {n >= 3 ? (
                 <motion.polygon
@@ -130,12 +130,12 @@ export function DomainSvgRadar({
                   transition={{ type: 'spring', stiffness: 280, damping: 26 }}
                   style={{ transformOrigin: `${cx}px ${cy}px` }}
                   points={points.map((x) => x.join(',')).join(' ')}
-                  stroke="#c83e37"
-                  strokeWidth="1.5"
-                  fill="rgba(200,62,55,0.16)"
+                  stroke="var(--accent)"
+                  strokeWidth="1.75"
+                  fill="var(--accent-soft)"
                 />
               ) : n === 2 ? (
-                <line stroke="#c83e37" strokeWidth="2" x1={points[0][0]} y1={points[0][1]} x2={points[1][0]} y2={points[1][1]} />
+                <line stroke="var(--accent)" strokeWidth="2" x1={points[0][0]} y1={points[0][1]} x2={points[1][0]} y2={points[1][1]} />
               ) : null}
               {axes.map((a, i) => {
                 const [x, y] = points[i];
@@ -144,11 +144,11 @@ export function DomainSvgRadar({
                 const anchor = cos > 0.25 ? 'start' : cos < -0.25 ? 'end' : 'middle';
                 return (
                   <g key={a.name}>
-                    <rect x={x - 2.5} y={y - 2.5} width="5" height="5" fill="#f4f2ec" />
+                    <rect x={x - 2.5} y={y - 2.5} width="5" height="5" fill="var(--ink-primary)" />
                     <text
                       x={lx}
                       y={ly}
-                      fill="#9c9992"
+                      fill="var(--ink-secondary)"
                       textAnchor={anchor}
                       dominantBaseline="middle"
                       fontSize="9.5"
