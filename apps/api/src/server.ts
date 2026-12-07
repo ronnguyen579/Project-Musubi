@@ -43,7 +43,7 @@ const app=Fastify({logger:true,bodyLimit:1024*512});
 await app.register(cors,{origin:process.env.WEB_ORIGIN?.split(',')??['http://localhost:5173'],credentials:true});
 const genres=z.array(z.string().trim().min(1).max(70)).max(150);
 const lengthSchema=z.enum(['all','one','short','medium','long','epic']);
-const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false),onboardingCompleted:z.boolean().optional()});
+const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),excludedGenres:genres.default([]),excludedThemes:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false),onboardingCompleted:z.boolean().optional()});
 const feedbackBody=z.object({animeId:z.number().int().positive(),action:z.enum(['like','pass','watched'])});
 const recomQuery=z.object({size:z.coerce.number().int().min(1).max(24).default(8),lambda:z.coerce.number().min(0).max(1).default(.75)});
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -70,6 +70,8 @@ await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS demograp
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS nsfw_enabled BOOLEAN NOT NULL DEFAULT false");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS tutorial_completed BOOLEAN NOT NULL DEFAULT false");
+await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS excluded_genres TEXT[] NOT NULL DEFAULT '{}'");
+await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS excluded_themes TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("ALTER TABLE IF EXISTS anime ADD COLUMN IF NOT EXISTS demographics TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("CREATE TABLE IF NOT EXISTS anilist_relation_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, relations JSONB NOT NULL DEFAULT '[]'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, mal_id INTEGER NOT NULL CHECK (mal_id>0), title TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(profile_id,mal_id))");
@@ -186,7 +188,7 @@ const getCachedProfile=async(tokenHash:string)=>{
  const now=Date.now();
  const hit=profileCache.get(tokenHash);
  if(hit&&hit.expiresAt>now)return hit;
- const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
+ const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.excluded_genres,p.excluded_themes,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
  let row:any=null;
  let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;theme:string;hasPassword:boolean}|null=null;
  if(sessionRes.rowCount){
@@ -194,7 +196,7 @@ const getCachedProfile=async(tokenHash:string)=>{
   row=r;
   account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',theme:r.account_theme||'dark',hasPassword:Boolean(r.account_has_password)};
  }else{
-  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled,onboarding_completed,tutorial_completed FROM profiles WHERE token_hash=$1',[tokenHash]);
+  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,excluded_genres,excluded_themes,nsfw_enabled,onboarding_completed,tutorial_completed FROM profiles WHERE token_hash=$1',[tokenHash]);
   if(!result.rowCount)return null;
   row=result.rows[0];
  }
@@ -210,7 +212,7 @@ app.addHook('onRequest', async(req,reply)=>{
  const cached=await getCachedProfile(tokenHash);if(!cached){reply.code(401).send({error:'Phiên đăng nhập không hợp lệ hoặc đã hết hạn'});return}
  (req as any).profile=cached.row;(req as any).account=cached.account;(req as any).tokenHash=tokenHash;
 });
-const getProfile=(req:any):Profile=>{const x=req.profile;return {id:x.id,displayName:x.display_name,mode:x.mode||'content',genres:x.genres,themes:x.themes,demographics:x.demographics||[],artstyles:x.artstyles,lengthPreference:x.length_preference??'all',pastGenres:x.past_genres??[],exploreGenres:x.explore_genres??[],nsfwEnabled:Boolean(x.nsfw_enabled)}};
+const getProfile=(req:any):Profile=>{const x=req.profile;return {id:x.id,displayName:x.display_name,mode:x.mode||'content',genres:x.genres,themes:x.themes,demographics:x.demographics||[],artstyles:x.artstyles,lengthPreference:x.length_preference??'all',pastGenres:x.past_genres??[],exploreGenres:x.explore_genres??[],excludedGenres:x.excluded_genres??[],excludedThemes:x.excluded_themes??[],nsfwEnabled:Boolean(x.nsfw_enabled)}};
 const history=async(profileId:string)=>{const r=await db.query('SELECT id,anime_id,action,source,created_at FROM interactions WHERE profile_id=$1 ORDER BY id ASC',[profileId]);return r.rows.map(x=>({id:Number(x.id),animeId:x.anime_id,action:x.action as Action,source:x.source,createdAt:x.created_at}))};
 const err=(reply:any,e:any)=>{if(e instanceof z.ZodError){reply.code(400).send({error:'Invalid input',details:e.issues});return true}return false};
 app.get('/api/health',async()=>({ok:true,animeCount:catalog.length,visualEmbeddingCount,visualModel:loadedVisual.model}));
@@ -409,7 +411,7 @@ app.put('/api/profile',async(req,reply)=>{
   const client=await db.connect();
   try{
    await client.query('BEGIN');
-   await client.query('UPDATE profiles SET display_name=$1,mode=$2,genres=$3,themes=$4,demographics=$5,artstyles=$6,length_preference=$7,past_genres=$8,explore_genres=$9,nsfw_enabled=$10,onboarding_completed=$11,updated_at=now() WHERE id=$12',[body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw,nextOnboarding,p.id]);
+   await client.query('UPDATE profiles SET display_name=$1,mode=$2,genres=$3,themes=$4,demographics=$5,artstyles=$6,length_preference=$7,past_genres=$8,explore_genres=$9,excluded_genres=$10,excluded_themes=$11,nsfw_enabled=$12,onboarding_completed=$13,updated_at=now() WHERE id=$14',[body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,body.excludedGenres,body.excludedThemes,nsfw,nextOnboarding,p.id]);
    if(body.mode==='lapsed'&&body.watchedAnimeIds?.length){
     for(const animeId of [...new Set(body.watchedAnimeIds)]){
      if(engine.byId.has(animeId)){

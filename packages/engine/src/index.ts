@@ -279,19 +279,21 @@ export class AniMatchEngine {
   }
   return norm(v);
  }
- recommend(profile:Pick<Profile,'genres'|'themes'|'demographics'|'artstyles'|'pastGenres'|'exploreGenres'|'lengthPreference'|'nsfwEnabled'>,history:Feedback[],opt:RecommendOptions={}):Recommendation[]{
+ recommend(profile:Pick<Profile,'genres'|'themes'|'demographics'|'artstyles'|'pastGenres'|'exploreGenres'|'excludedGenres'|'excludedThemes'|'lengthPreference'|'nsfwEnabled'>,history:Feedback[],opt:RecommendOptions={}):Recommendation[]{
  const {size=8,lambda=0.75,visualWeight=0.3,exclude=[],minScore=7,diversity=true,guard=true,lapsed=false,pivot=false}=opt;
  const allowNsfw=Boolean(opt.nsfwEnabled??profile.nsfwEnabled);
  const effectiveHistory=allowNsfw?history:history.filter(h=>{const a=this.byId.get(h.animeId);return !a||!isNsfwAnime(a)});
  const latest=latestChronological(effectiveHistory);
  const seen=new Set([...latest.keys(),...exclude]);
+ const exGenres=new Set(profile.excludedGenres??[]);
+ const exThemes=new Set(profile.excludedThemes??[]);
  const watched=new Set<number>([...latest.values()].filter(x=>x.action==='watched').map(x=>x.animeId));
  for(const id of opt.watchedIds??[])if(Number.isInteger(id)&&id>0)watched.add(id);
  const recentlyWatched=new Set<number>([...latest.values()].filter(x=>x.action==='watched').slice(-5).map(x=>x.animeId));
  const v=this.userVector({...profile,nsfwEnabled:allowNsfw},effectiveHistory,visualWeight,lapsed);
  const userDenseVis=this.userVisualEmbedding(effectiveHistory,lapsed);
  const today=new Date().toISOString().slice(0,10);
- const available=(a:Anime)=>!seen.has(a.id)&&(allowNsfw||!isNsfwAnime(a))&&(!guard||!this.hasMissingPrerequisite(a,watched)) && !/not yet aired|not aired|upcoming/i.test(a.status??'') && !!a.airedFrom && a.airedFrom.slice(0,10)<=today && !/unknown/i.test(a.type??'') && (
+ const available=(a:Anime)=>!seen.has(a.id)&&(allowNsfw||!isNsfwAnime(a))&&(!exGenres.size||!a.genres.some(g=>exGenres.has(g)))&&(!exThemes.size||!a.themes.some(t=>exThemes.has(t)))&&(!guard||!this.hasMissingPrerequisite(a,watched)) && !/not yet aired|not aired|upcoming/i.test(a.status??'') && !!a.airedFrom && a.airedFrom.slice(0,10)<=today && !/unknown/i.test(a.type??'') && (
   (profile.lengthPreference??'all')==='all' ||
   ((profile.lengthPreference??'all')==='one' && a.episodes===1 && /movie/i.test(a.type)) ||
   ((profile.lengthPreference??'all')==='short' && a.episodes!==null && a.episodes>=2 && a.episodes<=12) ||

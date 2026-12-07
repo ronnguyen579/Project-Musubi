@@ -9,7 +9,7 @@ export interface Anime {
  entryId:number|null; prereqId:number|null; franchiseIds?:number[]; popularity:number|null; episodes:number|null; status:string; airedFrom:string|null
 }
 export type DiscoveryMode = 'eyecandy'|'content'|'lapsed';
-export interface Profile {id:string; displayName:string; mode:DiscoveryMode; genres:string[];themes:string[];demographics:string[];artstyles:string[]; lengthPreference?:string; pastGenres?:string[]; exploreGenres?:string[]; nsfwEnabled?:boolean}
+export interface Profile {id:string; displayName:string; mode:DiscoveryMode; genres:string[];themes:string[];demographics:string[];artstyles:string[]; lengthPreference?:string; pastGenres?:string[]; exploreGenres?:string[]; excludedGenres?:string[]; excludedThemes?:string[]; nsfwEnabled?:boolean}
 export interface Interaction {id:number; animeId:number;action:Action;createdAt:string}
 export interface Recommendation { anime:Anime; relevance:number; contentScore:number; visualScore:number; explanation:string }
 

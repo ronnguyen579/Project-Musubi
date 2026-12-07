@@ -2118,6 +2118,8 @@ function ProfileEditor({
 
   const [g, setG] = useState(profile.genres);
   const [themes, setThemes] = useState(profile.themes);
+  const [excludedGenres, setExcludedGenres] = useState(profile.excludedGenres || []);
+  const [excludedThemes, setExcludedThemes] = useState(profile.excludedThemes || []);
   const [demographics, setDemographics] = useState(profile.demographics || []);
   const [mode, setMode] = useState<DiscoveryMode>(profile.mode);
   const [length, setLength] = useState(profile.lengthPreference ?? 'all');
@@ -2135,9 +2137,11 @@ function ProfileEditor({
     setNsfw(Boolean(profile.nsfwEnabled));
     setG(profile.genres);
     setThemes(profile.themes);
+    setExcludedGenres(profile.excludedGenres || []);
+    setExcludedThemes(profile.excludedThemes || []);
     setDemographics(profile.demographics || []);
     setName(profile.displayName);
-  }, [profile.nsfwEnabled, profile.genres, profile.themes, profile.demographics, profile.displayName]);
+  }, [profile.nsfwEnabled, profile.genres, profile.themes, profile.excludedGenres, profile.excludedThemes, profile.demographics, profile.displayName]);
 
   useEffect(() => {
     setBio(account?.bio ?? '');
@@ -2365,6 +2369,37 @@ function ProfileEditor({
       />
 
       <div className="pref-section-card">
+        <h3>EXCLUDE TAGS · LOẠI TRỪ KHÔNG MONG MUỐN ({excludedGenres.length + excludedThemes.length} ĐÃ CHẶN)</h3>
+        <p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>
+          Các thể loại hoặc chủ đề được chọn bên dưới sẽ bị <strong>loại hoàn toàn</strong> khỏi deck gợi ý Swipe Mode.
+        </p>
+        <div className="chipset" style={{ marginBottom: 12 }}>
+          {(nsfw ? [...new Set([...options.genres, ...(options.nsfwGenres ?? [])])].sort() : options.genres).map((x) => (
+            <button
+              type="button"
+              className={'chip ' + (excludedGenres.includes(x) ? 'excluded' : '')}
+              key={`ex-g-${x}`}
+              onClick={() => tog(excludedGenres, setExcludedGenres, x)}
+            >
+              {excludedGenres.includes(x) ? `✕ ${x}` : x}
+            </button>
+          ))}
+        </div>
+        <div className="chipset">
+          {(nsfw ? [...new Set([...(options.popularThemes ?? options.themes), ...(options.popularNsfwThemes ?? [])])].slice(0, 32) : (options.popularThemes ?? options.themes).slice(0, 26)).map((x) => (
+            <button
+              type="button"
+              className={'chip ' + (excludedThemes.includes(x) ? 'excluded' : '')}
+              key={`ex-t-${x}`}
+              onClick={() => tog(excludedThemes, setExcludedThemes, x)}
+            >
+              {excludedThemes.includes(x) ? `✕ ${x}` : x}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pref-section-card">
         <div className="pref-section-head">
           <h3>DEMOGRAPHICS · {demographics.length} SELECTED</h3>
           <SortSegmented value={demoSort} onChange={setDemoSort} label="Sắp xếp Demographics" />
@@ -2416,6 +2451,8 @@ function ProfileEditor({
               genres: nsfw ? g : g.filter((x) => !isNsfwTag(x)),
               themes: nsfw ? themes : themes.filter((x) => !isNsfwTag(x) && !nsfwThemeSet.has(x)),
               demographics,
+              excludedGenres,
+              excludedThemes,
               artstyles: profile.artstyles ?? [],
               lengthPreference: length,
               nsfwEnabled: nsfw,
