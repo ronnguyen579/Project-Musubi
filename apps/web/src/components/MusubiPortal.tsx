@@ -52,6 +52,7 @@ const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 interface MusubiPortalProps {
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
   displayName: string;
+  initialDomain?: 'yomi' | 'oto' | 'play' | 'tabi';
   onExit: () => void;
 }
 
@@ -830,9 +831,13 @@ function YomiSwipeStage({
 }
 
 /** Secret Musubi (結び) Cross-Domain Ecosystem Portal unlocked via 5 clicks on the A logo. */
-export function MusubiPortal({ apiFetch, displayName, onExit }: MusubiPortalProps) {
+export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', onExit }: MusubiPortalProps) {
   const [revealDone, setRevealDone] = useState(false);
-  const [activeDomain, setActiveDomain] = useState<'yomi' | 'oto' | 'play' | 'tabi'>('yomi');
+  const [activeDomain, setActiveDomain] = useState<'yomi' | 'oto' | 'play' | 'tabi'>(initialDomain);
+
+  useEffect(() => {
+    setActiveDomain(initialDomain);
+  }, [initialDomain]);
   const [data, setData] = useState<YomiBridgeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

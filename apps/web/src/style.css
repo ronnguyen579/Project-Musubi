@@ -457,6 +457,29 @@ p {
   background: var(--accent);
 }
 
+.sidebar-musubi {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-section-label {
+  padding: 0 12px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--ink-muted);
+}
+
+.sidebar-musubi-nav {
+  display: grid;
+  gap: 2px;
+}
+
+.nav-button-musubi:hover {
+  color: #e86a58;
+}
+
 .sidebar-bottom {
   margin-top: auto;
   padding-top: 20px;
@@ -4526,6 +4549,7 @@ main {
   }
   .sidebar .brand-wordmark,
   .nav-button .nav-label-text,
+  .sidebar-section-label,
   .sidebar-bottom {
     display: none;
   }
@@ -4566,6 +4590,14 @@ main {
   }
   .sidebar nav {
     margin-top: 0;
+    display: flex;
+    justify-content: space-between;
+  }
+  .sidebar-musubi {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  .sidebar-musubi-nav {
     display: flex;
     justify-content: space-between;
   }

@@ -24,6 +24,10 @@ import {
   Link2,
   Lock,
   Heart,
+  BookOpen,
+  Music,
+  Gamepad2,
+  MapPin,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -825,6 +829,11 @@ function App() {
 
   const [expanded, setExpanded] = useState<number | null>(null);
   const [musubiOpen, setMusubiOpen] = useState(false);
+  const [musubiDomain, setMusubiDomain] = useState<'yomi' | 'oto' | 'play' | 'tabi'>('yomi');
+  const openMusubi = (domain: 'yomi' | 'oto' | 'play' | 'tabi') => {
+    setMusubiDomain(domain);
+    setMusubiOpen(true);
+  };
   const [vibe, setVibe] = useState<VibeData>({ genres: [], themes: [], visual: [], lastLikeGenres: [], likes: 0, passes: 0, total: 0 });
   const [pivot, setPivot] = useState<{ active: boolean; reason: string | null }>({ active: false, reason: null });
 
@@ -1180,12 +1189,19 @@ function App() {
     ['benchmark', <ChartColumn size={16} strokeWidth={1.5} />, 'Benchmark'],
   ];
 
+  const musubiNav: ['yomi' | 'oto' | 'play' | 'tabi', React.ReactNode, string][] = [
+    ['yomi', <BookOpen size={16} strokeWidth={1.5} />, 'YomiMatch'],
+    ['oto', <Music size={16} strokeWidth={1.5} />, 'OtoMatch'],
+    ['play', <Gamepad2 size={16} strokeWidth={1.5} />, 'PlayMatch'],
+    ['tabi', <MapPin size={16} strokeWidth={1.5} />, 'TabiMatch'],
+  ];
+
   return (
     <MotionConfig reducedMotion="user">
       <GlobalApiProgressBar />
       <div className="layout">
         <aside className="sidebar">
-          <Logo onEasterEgg={() => setMusubiOpen(true)} />
+          <Logo onEasterEgg={() => openMusubi('yomi')} />
           <nav>
             {nav.map(([k, icon, label]) => (
               <button
@@ -1210,6 +1226,26 @@ function App() {
               </button>
             ))}
           </nav>
+          <div className="sidebar-musubi">
+            <div className="sidebar-section-label">PROJECT MUSUBI</div>
+            <div className="sidebar-musubi-nav">
+              {musubiNav.map(([domainKey, icon, label]) => (
+                <button
+                  key={domainKey}
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  className="nav-button nav-button-musubi"
+                  onClick={() => openMusubi(domainKey)}
+                >
+                  <div className="nav-content">
+                    {icon}
+                    <span className="nav-label-text">{label}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="sidebar-bottom">
             <div className="sidebar-stats">
               <div>
@@ -1603,7 +1639,13 @@ function App() {
 
         <AnimatePresence>
           {musubiOpen && (
-            <MusubiPortal key="musubi-portal" apiFetch={api} displayName={profile.displayName} onExit={() => setMusubiOpen(false)} />
+            <MusubiPortal
+              key="musubi-portal"
+              apiFetch={api}
+              displayName={profile.displayName}
+              initialDomain={musubiDomain}
+              onExit={() => setMusubiOpen(false)}
+            />
           )}
         </AnimatePresence>
         {toaster}

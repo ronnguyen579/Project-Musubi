@@ -1,12 +1,8 @@
 {
   "installCommand": "npm install",
   "buildCommand": "npm run build -w @animatch/web",
-  "outputDirectory": "apps/web/dist",
+  "outputDirectory": "Project-Musubi/apps/web/dist",
   "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "https://project-musubi-production.up.railway.app/api/:path*"
-    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
