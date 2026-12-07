@@ -61,6 +61,7 @@ import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExpe
 import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
+import { TutorialWalkthrough } from './components/TutorialWalkthrough';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -106,20 +107,25 @@ async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
   });
 }
 
-type Tab = 'discover' | 'swipe' | 'library' | 'profile' | 'benchmark';
-type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi';
+type Tab = 'discover' | 'swipe' | 'benchmark';
+type AccountSubTab = 'library' | 'preferences';
+type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
+type BrandId = AppId | 'musubi';
 
-const APP_META: Record<AppId, { mark: string; name: string; subtitle: string; short: string }> = {
+const APP_META: Record<BrandId, { mark: string; name: string; subtitle: string; short: string }> = {
+  musubi: { mark: '結', name: 'Project Musubi', subtitle: 'ONE TASTE · FIVE WORLDS', short: 'Musubi' },
   animatch: { mark: 'A', name: 'AniMatch', subtitle: 'CURATED ARCHIVE', short: 'Anime' },
   yomi: { mark: '読', name: 'YomiMatch', subtitle: 'MANGA & LIGHT NOVEL', short: 'Đọc' },
   oto: { mark: '音', name: 'OtoMatch', subtitle: 'MIDNIGHT SONIC ORBIT', short: 'Nghe' },
   play: { mark: '遊', name: 'PlayMatch', subtitle: 'VISUAL NOVEL CONSOLE', short: 'Chơi' },
   tabi: { mark: '旅', name: 'TabiMatch', subtitle: 'SEICHI JUNREI', short: 'Đi' },
+  account: { mark: '◎', name: 'Account Profile', subtitle: 'LIBRARY & PREFERENCES', short: 'Account' },
 };
 
 function parseHashRoute(): {
   app: AppId;
   tab: Tab;
+  accountTab: AccountSubTab;
   yomiTab: YomiSubTab;
   otoTab: OtoSubTab;
   playTab: PlaySubTab;
@@ -128,6 +134,7 @@ function parseHashRoute(): {
   const defaults = {
     app: 'animatch' as AppId,
     tab: 'discover' as Tab,
+    accountTab: 'library' as AccountSubTab,
     yomiTab: 'swipe' as YomiSubTab,
     otoTab: 'orbit' as OtoSubTab,
     playTab: 'discover' as PlaySubTab,
@@ -137,10 +144,17 @@ function parseHashRoute(): {
   const parts = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const rawApp = parts[0] as AppId | undefined;
   const rawSub = parts[1];
-  if (rawApp === 'animatch' || rawApp === 'yomi' || rawApp === 'oto' || rawApp === 'play' || rawApp === 'tabi') {
+  if (rawApp === 'animatch' && (rawSub === 'library' || rawSub === 'profile')) {
+    defaults.app = 'account';
+    defaults.accountTab = rawSub === 'profile' ? 'preferences' : 'library';
+    return defaults;
+  }
+  if (rawApp === 'animatch' || rawApp === 'yomi' || rawApp === 'oto' || rawApp === 'play' || rawApp === 'tabi' || rawApp === 'account') {
     defaults.app = rawApp;
-    if (rawApp === 'animatch' && (rawSub === 'discover' || rawSub === 'swipe' || rawSub === 'library' || rawSub === 'profile' || rawSub === 'benchmark')) {
+    if (rawApp === 'animatch' && (rawSub === 'discover' || rawSub === 'swipe' || rawSub === 'benchmark')) {
       defaults.tab = rawSub;
+    } else if (rawApp === 'account' && (rawSub === 'library' || rawSub === 'preferences')) {
+      defaults.accountTab = rawSub;
     } else if (rawApp === 'yomi' && (rawSub === 'swipe' || rawSub === 'catalog' || rawSub === 'saved')) {
       defaults.yomiTab = rawSub;
     } else if (rawApp === 'oto' && (rawSub === 'orbit' || rawSub === 'catalog' || rawSub === 'mixtape')) {
@@ -205,10 +219,10 @@ function Poster({ anime }: { anime: Anime }) {
 }
 
 function Logo({
-  app = 'animatch',
+  app = 'musubi',
   onSelectHome,
 }: {
-  app?: AppId;
+  app?: BrandId;
   onSelectHome?: () => void;
 }) {
   const meta = APP_META[app];
@@ -328,16 +342,18 @@ function DiscoverHero({
 
 function Intro({
   options,
+  defaultName = 'Anime Explorer',
   onCreate,
-  onOpenAuth,
+  onLogout,
   busy,
 }: {
   options: OptionsData;
+  defaultName?: string;
   onCreate: (p: Omit<Profile, 'id'> & { watchedAnimeIds?: number[] }) => void;
-  onOpenAuth?: () => void;
+  onLogout?: () => void;
   busy: boolean;
 }) {
-  const [name, setName] = useState('Anime Explorer');
+  const [name, setName] = useState(defaultName);
   const [mode, setMode] = useState<DiscoveryMode>('content');
   const [genres, setGenres] = useState<string[]>([]);
   const [themes, setThemes] = useState<string[]>([]);
@@ -408,14 +424,14 @@ function Intro({
   return (
     <div className="intro">
       <header>
-        <Logo />
+        <Logo app="musubi" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.1em' }}>
-            PERSONALIZED ANIME DISCOVERY
+            BƯỚC 1 · KHỞI TẠO ANIME DNA CHO 5 THẾ GIỚI
           </span>
-          {onOpenAuth && (
-            <button type="button" className="quiet" onClick={onOpenAuth}>
-              <LogIn size={13} strokeWidth={1.5} /> Đăng nhập / Google
+          {onLogout && (
+            <button type="button" className="quiet" onClick={onLogout}>
+              <LogOut size={13} strokeWidth={1.5} /> Đăng xuất
             </button>
           )}
         </div>
@@ -428,9 +444,12 @@ function Intro({
       >
         <div className="intro-top">
           <h1>
-            Discover your <em>anime DNA.</em>
+            Thiết lập <em>Anime DNA</em> đầu tiên.
           </h1>
-          <p>Chọn phương thức để AniMatch học gu thưởng thức của bạn — kết hợp nội dung, mô típ và ngôn ngữ hình ảnh.</p>
+          <p>
+            AniMatch học gu thưởng thức của bạn trước — sau đó dùng chính DNA này làm sợi chỉ đỏ kết nối sang{' '}
+            <strong>YomiMatch · OtoMatch · PlayMatch · TabiMatch</strong>.
+          </p>
         </div>
 
         <div className="mode-grid">
@@ -853,12 +872,16 @@ function App() {
   const initialRoute = useMemo(() => parseHashRoute(), []);
   const [activeApp, setActiveApp] = useState<AppId>(initialRoute.app);
   const [tab, setTab] = useState<Tab>(initialRoute.tab);
+  const [accountTab, setAccountTab] = useState<AccountSubTab>(initialRoute.accountTab);
   const [yomiTab, setYomiTab] = useState<YomiSubTab>(initialRoute.yomiTab);
   const [otoTab, setOtoTab] = useState<OtoSubTab>(initialRoute.otoTab);
   const [playTab, setPlayTab] = useState<PlaySubTab>(initialRoute.playTab);
   const [tabiTab, setTabiTab] = useState<TabiSubTab>(initialRoute.tabiTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [onboardingCompleted, setOnboardingCompleted] = useState(true);
+  const [tutorialCompleted, setTutorialCompleted] = useState(true);
+  const [replayTutorial, setReplayTutorial] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
   const [options, setOptions] = useState<OptionsData>(EMPTY_OPTIONS);
@@ -883,6 +906,8 @@ function App() {
   const activeSubKey =
     activeApp === 'animatch'
       ? tab
+      : activeApp === 'account'
+      ? accountTab
       : activeApp === 'yomi'
       ? yomiTab
       : activeApp === 'oto'
@@ -903,6 +928,7 @@ function App() {
       const parsed = parseHashRoute();
       setActiveApp(parsed.app);
       setTab(parsed.tab);
+      setAccountTab(parsed.accountTab);
       setYomiTab(parsed.yomiTab);
       setOtoTab(parsed.otoTab);
       setPlayTab(parsed.playTab);
@@ -925,7 +951,13 @@ function App() {
     try {
       await syncChainRef.current.catch(() => {});
       swipedIdsRef.current.clear();
-      const p = await api<{ profile: Profile; account?: AccountInfo | null; history: any[] }>('/api/profile');
+      const p = await api<{
+        profile: Profile;
+        account?: AccountInfo | null;
+        history: any[];
+        onboardingCompleted?: boolean;
+        tutorialCompleted?: boolean;
+      }>('/api/profile');
       const [r, l, v] = await Promise.all([
         api<{ items: Recommendation[]; pivot: { active: boolean; reason: string | null } }>(`/api/recommendations?size=${DECK_SIZE}`),
         api<any>('/api/library'),
@@ -933,6 +965,8 @@ function App() {
       ]);
       setProfile(p.profile);
       setAccount(p.account ?? null);
+      setOnboardingCompleted(p.onboardingCompleted ?? true);
+      setTutorialCompleted(p.tutorialCompleted ?? true);
       setHistory(p.history);
       setDeck(r.items);
       setPivot(r.pivot ?? { active: false, reason: null });
@@ -947,7 +981,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (tab !== 'library' || !profile) return;
+    if (activeApp !== 'account' || accountTab !== 'library' || !profile) return;
     let active = true;
     void syncChainRef.current
       .catch(() => {})
@@ -959,7 +993,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [tab, profile?.id]);
+  }, [activeApp, accountTab, profile?.id]);
 
   useEffect(() => {
     let active = true,
@@ -1017,20 +1051,54 @@ function App() {
 
   const nsfwThemeSet = useMemo(() => new Set(options.nsfwThemes ?? []), [options.nsfwThemes]);
 
-  const create = async (p: Omit<Profile, 'id'>) => {
+  const completeOnboarding = async (p: Omit<Profile, 'id'> & { watchedAnimeIds?: number[] }) => {
     setBusy(true);
     try {
-      const r = await api<{ profile: Profile }>('/api/profile', { method: 'POST', body: JSON.stringify(p) });
-      setProfile(r.profile);
-      await refresh(true);
+      await api('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify({ ...p, onboardingCompleted: true }),
+      });
+      setOnboardingCompleted(true);
+      setActiveApp('animatch');
       setTab('swipe');
-      toast.success(`Chào ${r.profile.displayName}! Deck cá nhân hóa đã sẵn sàng.`);
+      await refresh(true);
+      toast.success(`Đã khởi tạo Anime DNA cho ${p.displayName}!`);
     } catch (e) {
       toast.error(String(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const completeTutorial = async (goToSwipe: boolean) => {
+    setTutorialCompleted(true);
+    setReplayTutorial(false);
+    if (goToSwipe) {
+      setActiveApp('animatch');
+      setTab('swipe');
+    }
+    try {
+      await api('/api/account/tutorial', { method: 'POST', body: JSON.stringify({ completed: true }) });
+    } catch {}
+  };
+
+  const likedCount = useMemo(() => {
+    const latest = new Map<number, string>();
+    for (const h of history) latest.set(Number(h.animeId), String(h.action));
+    let n = 0;
+    for (const actVal of latest.values()) if (actVal === 'like') n++;
+    return Math.max(n, library?.liked?.length ?? 0);
+  }, [history, library?.liked]);
+  const hasLikedAnime = likedCount > 0;
+  const hasLikedRef = useRef(hasLikedAnime);
+  hasLikedRef.current = hasLikedAnime;
+
+  useEffect(() => {
+    if (authChecked && profile && onboardingCompleted && !hasLikedAnime && (activeApp === 'yomi' || activeApp === 'oto' || activeApp === 'play' || activeApp === 'tabi')) {
+      setActiveApp('animatch');
+      setTab('swipe');
+    }
+  }, [authChecked, profile, onboardingCompleted, hasLikedAnime, activeApp]);
 
   const deckRef = useRef<Recommendation[]>([]);
   deckRef.current = deck;
@@ -1040,10 +1108,16 @@ function App() {
     async (animeId: number, action: Action) => {
       const epoch = syncEpochRef.current;
       const swipedAnime = deckRef.current.find((r) => r.anime.id === animeId)?.anime;
+      const wasLocked = !hasLikedRef.current;
       swipedIdsRef.current.add(animeId);
       setDeck((prev) => prev.filter((r) => r.anime.id !== animeId));
       setHistory((prev) => [...prev, { id: Date.now(), animeId, action, createdAt: new Date().toISOString() }]);
       setVibe((prev) => applyOptimisticVibe(prev, swipedAnime, action));
+      if (wasLocked && action === 'like') {
+        toast.success('🎉 Bạn đã Like bộ Anime đầu tiên! 4 thế giới Project Musubi (YomiMatch · OtoMatch · PlayMatch · TabiMatch) đã được mở khóa!', {
+          duration: 6500,
+        });
+      }
 
       pendingSwipesRef.current += 1;
       syncChainRef.current = syncChainRef.current
@@ -1217,7 +1291,7 @@ function App() {
         <GlobalApiProgressBar />
         <div className="auth-gate-screen">
           <div className="auth-gate-loading">
-            <Logo />
+            <Logo app="musubi" />
             <p className="muted">Đang kiểm tra phiên đăng nhập…</p>
           </div>
         </div>
@@ -1231,7 +1305,7 @@ function App() {
         <GlobalApiProgressBar />
         <div className="auth-gate-screen">
           <header className="auth-gate-header">
-            <Logo />
+            <Logo app="musubi" />
             <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.12em' }}>
               ANIMATCH · YOMIMATCH · OTOMATCH · PLAYMATCH · TABIMATCH
             </span>
@@ -1243,8 +1317,9 @@ function App() {
                 One taste. <em>Five worlds.</em>
               </h1>
               <p>
-                Đăng nhập hoặc đăng ký tài khoản để lưu Taste DNA, thư viện hợp nhất 5 phân hệ (Anime, Manga/Light Novel, Visual Novel,
-                Địa điểm, Âm nhạc), <strong>Pick 1 Tonight</strong> và <strong>Folder / Playlist</strong> cá nhân hóa trên mọi thiết bị.
+                Đăng nhập hoặc đăng ký tài khoản để thiết lập Anime DNA, mở khóa 4 thế giới văn hóa Nhật Bản (Manga/Light Novel, Âm nhạc,
+                Visual Novel, Hành hương địa danh) và quản lý thư viện 5 phân hệ kèm <strong>Pick 1 Tonight</strong> &amp;{' '}
+                <strong>Folder / Playlist</strong> cá nhân.
               </p>
               <div className="auth-gate-pills">
                 <span>HttpOnly Session Cookie</span>
@@ -1263,6 +1338,20 @@ function App() {
             />
           </div>
         </div>
+        {toaster}
+      </MotionConfig>
+    );
+  if (!onboardingCompleted)
+    return (
+      <MotionConfig reducedMotion="user">
+        <GlobalApiProgressBar />
+        <Intro
+          options={options}
+          defaultName={profile.displayName}
+          onCreate={completeOnboarding}
+          onLogout={() => void handleLogout()}
+          busy={busy}
+        />
         {toaster}
       </MotionConfig>
     );
@@ -1317,7 +1406,7 @@ function App() {
         ].find((x) => x.id === expanded)
       : null;
 
-  const appSuite: [AppId, React.ReactNode, string][] = [
+  const appSuite: [Exclude<AppId, 'account'>, React.ReactNode, string][] = [
     ['animatch', <Tv size={15} strokeWidth={1.5} />, 'AniMatch'],
     ['yomi', <BookOpen size={15} strokeWidth={1.5} />, 'YomiMatch'],
     ['oto', <Music size={15} strokeWidth={1.5} />, 'OtoMatch'],
@@ -1325,14 +1414,27 @@ function App() {
     ['tabi', <MapPin size={15} strokeWidth={1.5} />, 'TabiMatch'],
   ];
 
+  const handleSwitchApp = (appId: Exclude<AppId, 'account'>) => {
+    if (appId !== 'animatch' && !hasLikedAnime) {
+      toast.info('Hãy bấm Like ít nhất 1 bộ Anime ở Swipe Mode để tạo Anime DNA và mở khóa 4 thế giới Project Musubi!');
+      setActiveApp('animatch');
+      setTab('swipe');
+      return;
+    }
+    setActiveApp(appId);
+  };
+
   const currentSidebarNav: Array<{ key: string; icon: React.ReactNode; label: string; active: boolean; onSelect: () => void }> =
     activeApp === 'animatch'
       ? [
           { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: 'Discover', active: tab === 'discover', onSelect: () => setTab('discover') },
           { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe Mode', active: tab === 'swipe', onSelect: () => setTab('swipe') },
-          { key: 'library', icon: <BookMarked size={16} strokeWidth={1.5} />, label: 'My Library', active: tab === 'library', onSelect: () => setTab('library') },
-          { key: 'profile', icon: <Settings2 size={16} strokeWidth={1.5} />, label: 'Preferences', active: tab === 'profile', onSelect: () => setTab('profile') },
           { key: 'benchmark', icon: <ChartColumn size={16} strokeWidth={1.5} />, label: 'Benchmark', active: tab === 'benchmark', onSelect: () => setTab('benchmark') },
+        ]
+      : activeApp === 'account'
+      ? [
+          { key: 'library', icon: <BookMarked size={16} strokeWidth={1.5} />, label: 'My Library', active: accountTab === 'library', onSelect: () => setAccountTab('library') },
+          { key: 'preferences', icon: <Settings2 size={16} strokeWidth={1.5} />, label: 'Preferences', active: accountTab === 'preferences', onSelect: () => setAccountTab('preferences') },
         ]
       : activeApp === 'yomi'
       ? [
@@ -1359,6 +1461,7 @@ function App() {
 
   const handleSelectHome = () => {
     if (activeApp === 'animatch') setTab('discover');
+    else if (activeApp === 'account') setAccountTab('library');
     else if (activeApp === 'yomi') setYomiTab('swipe');
     else if (activeApp === 'oto') setOtoTab('orbit');
     else if (activeApp === 'play') setPlayTab('discover');
@@ -1374,30 +1477,34 @@ function App() {
           <div className="sidebar-apps-block">
             <div className="sidebar-section-label">MUSUBI SUITE</div>
             <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
-              {appSuite.map(([appId, icon, label]) => (
-                <button
-                  key={appId}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeApp === appId}
-                  aria-label={label}
-                  title={label}
-                  className={'nav-button app-switch-btn ' + (activeApp === appId ? 'active' : '')}
-                  onClick={() => setActiveApp(appId)}
-                >
-                  <div className="nav-content">
-                    {icon}
-                    <span className="nav-label-text">{label}</span>
-                  </div>
-                  {activeApp === appId && (
-                    <motion.div
-                      layoutId="sidebar-app-indicator"
-                      className="nav-indicator nav-indicator-musubi"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    />
-                  )}
-                </button>
-              ))}
+              {appSuite.map(([appId, icon, label]) => {
+                const isLocked = appId !== 'animatch' && !hasLikedAnime;
+                return (
+                  <button
+                    key={appId}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeApp === appId}
+                    aria-label={isLocked ? `${label} (Cần Like 1 Anime để mở khóa)` : label}
+                    title={isLocked ? `${label} — Like ít nhất 1 Anime trong AniMatch để mở khóa` : label}
+                    className={'nav-button app-switch-btn ' + (activeApp === appId ? 'active ' : '') + (isLocked ? 'is-locked' : '')}
+                    onClick={() => handleSwitchApp(appId)}
+                  >
+                    <div className="nav-content">
+                      {icon}
+                      <span className="nav-label-text">{label}</span>
+                    </div>
+                    {isLocked && <Lock size={11} strokeWidth={1.6} className="app-lock-icon" />}
+                    {activeApp === appId && (
+                      <motion.div
+                        layoutId="sidebar-app-indicator"
+                        className="nav-indicator nav-indicator-musubi"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1444,10 +1551,10 @@ function App() {
               </div>
             </div>
             <button
-              className="profile-button"
+              className={'profile-button ' + (activeApp === 'account' ? 'active' : '')}
               onClick={() => {
-                setActiveApp('animatch');
-                setTab('profile');
+                setActiveApp('account');
+                setAccountTab('library');
               }}
             >
               {account?.avatarUrl ? (
@@ -1459,7 +1566,7 @@ function App() {
               )}
               <div>
                 <b>{profile.displayName}</b>
-                <small>{account?.email ? account.email : modeLabel(profile.mode).toUpperCase()}</small>
+                <small>ACCOUNT PROFILE</small>
               </div>
               <ChevronRight size={15} strokeWidth={1.5} />
             </button>
@@ -1475,14 +1582,22 @@ function App() {
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
               {account ? (
                 <div className="topbar-account">
-                  {account.avatarUrl ? (
-                    <img src={account.avatarUrl} alt="" className="topbar-account-avatar" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span className="topbar-account-dot" />
-                  )}
-                  <span className="topbar-account-email" title={account.email}>
-                    {account.email}
-                  </span>
+                  <button
+                    type="button"
+                    className="topbar-account-btn"
+                    onClick={() => {
+                      setActiveApp('account');
+                      setAccountTab('library');
+                    }}
+                    title="Mở Account Profile (My Library & Preferences)"
+                  >
+                    {account.avatarUrl ? (
+                      <img src={account.avatarUrl} alt="" className="topbar-account-avatar" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="topbar-account-dot" style={{ background: account.bannerColor || '#4ade80' }} />
+                    )}
+                    <span className="topbar-account-email">{profile.displayName}</span>
+                  </button>
                   <button type="button" className="quiet topbar-logout-btn" onClick={() => void handleLogout()} title="Đăng xuất">
                     <LogOut size={12} strokeWidth={1.5} /> Thoát
                   </button>
@@ -1514,12 +1629,46 @@ function App() {
           <div className="page">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
-                key={activeApp === 'animatch' ? 'animatch-' + tab : 'app-' + activeApp}
+                key={activeApp === 'animatch' ? 'animatch-' + tab : activeApp === 'account' ? 'account-' + accountTab : 'app-' + activeApp}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               >
+                {activeApp === 'account' && accountTab === 'library' && (
+                  <UnifiedLibraryHub
+                    apiFetch={api}
+                    onInspectAnime={(id) => setExpanded(id)}
+                    onAnimeTransition={libraryTransition}
+                    onRemoveWatchlist={removeBookmark}
+                    onOpenDomainApp={(dom: LibraryDomain) => {
+                      if (dom === 'anime') {
+                        setActiveApp('animatch');
+                        setTab('swipe');
+                      } else {
+                        handleSwitchApp(dom);
+                      }
+                    }}
+                    busy={busy}
+                  />
+                )}
+
+                {activeApp === 'account' && accountTab === 'preferences' && (
+                  <ProfileEditor
+                    profile={profile}
+                    account={account}
+                    apiFetch={api}
+                    options={options}
+                    save={saveProfile}
+                    onAccountUpdated={(nextAcc, nextDisplayName) => {
+                      setAccount(nextAcc);
+                      if (nextDisplayName) setProfile((prev) => (prev ? { ...prev, displayName: nextDisplayName } : prev));
+                    }}
+                    onReplayTutorial={() => setReplayTutorial(true)}
+                    logout={handleLogout}
+                    busy={busy}
+                  />
+                )}
                 {activeApp === 'yomi' && (
                   <YomiExperience apiFetch={api} activeTab={yomiTab} onTabChange={setYomiTab} />
                 )}
@@ -1731,40 +1880,6 @@ function App() {
                   />
                 )}
 
-                {activeApp === 'animatch' && tab === 'library' && (
-                  <UnifiedLibraryHub
-                    apiFetch={api}
-                    onInspectAnime={(id) => setExpanded(id)}
-                    onAnimeTransition={libraryTransition}
-                    onRemoveWatchlist={removeBookmark}
-                    onOpenDomainApp={(dom: LibraryDomain) => {
-                      if (dom === 'anime') {
-                        setActiveApp('animatch');
-                        setTab('swipe');
-                      } else {
-                        setActiveApp(dom);
-                      }
-                    }}
-                    busy={busy}
-                  />
-                )}
-
-                {activeApp === 'animatch' && tab === 'profile' && (
-                  <ProfileEditor
-                    profile={profile}
-                    account={account}
-                    apiFetch={api}
-                    options={options}
-                    save={saveProfile}
-                    onAccountUpdated={(nextAcc, nextDisplayName) => {
-                      setAccount(nextAcc);
-                      if (nextDisplayName) setProfile((prev) => (prev ? { ...prev, displayName: nextDisplayName } : prev));
-                    }}
-                    logout={handleLogout}
-                    busy={busy}
-                  />
-                )}
-
                 {activeApp === 'animatch' && tab === 'benchmark' && (
                   <>
                     <h1>Benchmark Suite.</h1>
@@ -1822,6 +1937,17 @@ function App() {
             />
           )}
         </AnimatePresence>
+        <AnimatePresence>
+          {(!tutorialCompleted || replayTutorial) && (
+            <TutorialWalkthrough
+              hasLikedAnime={hasLikedAnime}
+              likedCount={likedCount}
+              replayMode={replayTutorial}
+              onComplete={(goToSwipe) => void completeTutorial(goToSwipe)}
+              onCloseReplay={() => setReplayTutorial(false)}
+            />
+          )}
+        </AnimatePresence>
         {toaster}
       </div>
     </MotionConfig>
@@ -1837,6 +1963,7 @@ function ProfileEditor({
   options,
   save,
   onAccountUpdated,
+  onReplayTutorial,
   logout,
   busy,
 }: {
@@ -1846,6 +1973,7 @@ function ProfileEditor({
   options: OptionsData;
   save: (p: Profile) => void;
   onAccountUpdated: (acc: AccountInfo, displayName?: string) => void;
+  onReplayTutorial: () => void;
   logout: () => void;
   busy: boolean;
 }) {
@@ -2105,6 +2233,9 @@ function ProfileEditor({
           }
         >
           Save preferences <Check size={15} strokeWidth={1.5} />
+        </button>
+        <button type="button" className="quiet" onClick={onReplayTutorial}>
+          <Compass size={14} strokeWidth={1.5} /> Xem lại hướng dẫn (Tutorial)
         </button>
         <button
           className="quiet"

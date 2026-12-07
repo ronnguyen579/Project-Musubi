@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   FolderPlus,
   Gamepad2,
@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Star,
   Trash2,
   Tv,
   X,
@@ -20,7 +21,7 @@ import {
 import { toast } from 'sonner';
 import type { Anime } from '@animatch/shared';
 
-export type LibraryDomain = 'anime' | 'yomi' | 'play' | 'tabi' | 'oto';
+export type LibraryDomain = 'anime' | 'yomi' | 'oto' | 'play' | 'tabi';
 
 export type FolderItemRecord = {
   itemId: string;
@@ -81,9 +82,9 @@ type PickTonightResult = {
 const DOMAIN_TABS: Array<{ id: LibraryDomain; label: string; unit: string; folderNoun: string; icon: React.ReactNode }> = [
   { id: 'anime', label: 'Anime', unit: 'bộ', folderNoun: 'Folder', icon: <Tv size={15} strokeWidth={1.5} /> },
   { id: 'yomi', label: 'Manga / Light Novel', unit: 'bộ', folderNoun: 'Folder', icon: <BookOpen size={15} strokeWidth={1.5} /> },
+  { id: 'oto', label: 'Âm Nhạc', unit: 'bài', folderNoun: 'Playlist', icon: <Music size={15} strokeWidth={1.5} /> },
   { id: 'play', label: 'Visual Novel', unit: 'game', folderNoun: 'Folder', icon: <Gamepad2 size={15} strokeWidth={1.5} /> },
   { id: 'tabi', label: 'Địa điểm', unit: 'nơi', folderNoun: 'Folder', icon: <MapPin size={15} strokeWidth={1.5} /> },
-  { id: 'oto', label: 'Âm nhạc', unit: 'bài', folderNoun: 'Playlist', icon: <Music size={15} strokeWidth={1.5} /> },
 ];
 
 const FOLDER_COLORS = ['#d94c3a', '#c9a962', '#5b8def', '#4ade80', '#b37feb', '#f472b6'];
@@ -111,7 +112,6 @@ export function UnifiedLibraryHub({
   const [searchText, setSearchText] = useState('');
   const [sortMode, setSortMode] = useState<'recent' | 'alpha'>('recent');
 
-  // Folder / Playlist management state
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -121,7 +121,6 @@ export function UnifiedLibraryHub({
   const [editFolderName, setEditFolderName] = useState('');
   const [editFolderCategory, setEditFolderCategory] = useState('');
 
-  // Pick 1 Tonight state (per domain + optional folder)
   const [pickResult, setPickResult] = useState<PickTonightResult | null>(null);
   const [pickReroll, setPickReroll] = useState(0);
   const [pickBusy, setPickBusy] = useState(false);
@@ -279,9 +278,9 @@ export function UnifiedLibraryHub({
   const domainCounts: Record<LibraryDomain, number> = {
     anime: (data?.anime.liked.length ?? 0) + (data?.anime.watchlist.length ?? 0) + (data?.anime.watched.length ?? 0),
     yomi: (data?.yomi.want.length ?? 0) + (data?.yomi.read.length ?? 0),
+    oto: data?.oto.liked.length ?? 0,
     play: data?.play.saved.length ?? 0,
     tabi: data?.tabi.saved.length ?? 0,
-    oto: data?.oto.liked.length ?? 0,
   };
 
   const filterAndSort = <T extends { title: string }>(arr: T[]): T[] => {
@@ -314,14 +313,16 @@ export function UnifiedLibraryHub({
     );
   };
 
+  const mediaAspectClass = activeDomain === 'oto' ? 'lib-poster-media is-square' : 'lib-poster-media';
+
   return (
     <div className="unified-lib">
       <div className="unified-lib-header">
         <div>
-          <span className="auth-eyebrow">UNIFIED ACCOUNT ARCHIVE</span>
+          <span className="auth-eyebrow">ACCOUNT ARCHIVE · 5 WORLDS</span>
           <h1>My Library.</h1>
           <p className="muted">
-            Toàn bộ thư viện đồng bộ của 5 phân hệ: Anime, Manga/Light Novel, Visual Novel, Địa điểm &amp; Âm nhạc — kèm{' '}
+            Toàn bộ thư viện đồng bộ của tài khoản chia theo 5 mục: <strong>Anime · Manga/Light Novel · Âm Nhạc · Visual Novel · Địa điểm</strong> — kèm{' '}
             <strong>Pick 1 Tonight</strong> và <strong>Folder / Playlist</strong> tự sắp xếp.
           </p>
         </div>
@@ -348,7 +349,7 @@ export function UnifiedLibraryHub({
         ))}
       </div>
 
-      {/* Pick 1 Tonight Banner for the active domain (or selected folder/playlist) */}
+      {/* Pick 1 Tonight Card */}
       <section className="tonight-pick-card">
         <div className="tonight-pick-head">
           <div>
@@ -407,7 +408,7 @@ export function UnifiedLibraryHub({
         )}
       </section>
 
-      {/* Main Split: Left = Custom Folders / Playlists, Right = Active View */}
+      {/* Main Split: Left = Folders / Playlists, Right = Vertical Poster Grid */}
       <div className="unified-lib-layout">
         <aside className="lib-folders-panel">
           <div className="lib-folders-head">
@@ -541,7 +542,7 @@ export function UnifiedLibraryHub({
           </div>
         </aside>
 
-        {/* Right Panel: Selected Folder/Playlist OR Full Domain Archive */}
+        {/* Right Panel: Vertical Poster Grid (like original AniMatch Library) */}
         <div className="lib-main-panel">
           {activeFolder ? (
             <div className="lib-folder-detail">
@@ -553,7 +554,7 @@ export function UnifiedLibraryHub({
                   </span>
                   <h2>{activeFolder.name}</h2>
                   <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-                    Dùng nút ↑ / ↓ để tự sắp xếp thứ tự các mục bên trong {domainMeta.folderNoun} này.
+                    Dùng nút ← / → trên từng thẻ poster để tự sắp xếp thứ tự bên trong {domainMeta.folderNoun}.
                   </p>
                 </div>
                 <button type="button" className="quiet" onClick={() => setSelectedFolderId(null)}>
@@ -563,46 +564,49 @@ export function UnifiedLibraryHub({
 
               {activeFolder.items.length === 0 ? (
                 <div className="yomi-empty-note">
-                  {domainMeta.folderNoun} này đang trống. Quay lại mục <strong>Tất cả {domainMeta.label}</strong> bên trái rồi chọn{' '}
-                  <code>+ {domainMeta.folderNoun}…</code> trên bất kỳ mục nào để thêm vào.
+                  {domainMeta.folderNoun} này đang trống. Chọn <strong>Tất cả {domainMeta.label}</strong> bên trái rồi bấm{' '}
+                  <code>+ {domainMeta.folderNoun}…</code> dưới bất kỳ poster nào để thêm vào.
                 </div>
               ) : (
-                <div className="lib-sortable-list">
+                <div className="lib-poster-grid">
                   {activeFolder.items.map((it, idx) => (
-                    <div key={it.itemId} className="lib-sortable-row">
-                      <span className="lib-order-num">#{idx + 1}</span>
-                      {it.imageUrl ? (
-                        <img src={it.imageUrl} alt={it.title} className="lib-row-thumb" />
-                      ) : (
-                        <div className="lib-row-thumb lib-row-thumb-empty">{domainMeta.icon}</div>
-                      )}
-                      <div className="lib-row-copy">
-                        <strong
-                          style={activeDomain === 'anime' ? { cursor: 'pointer' } : undefined}
-                          onClick={() => activeDomain === 'anime' && onInspectAnime(Number(it.itemId))}
-                        >
-                          {it.title}
-                        </strong>
-                        {it.subtitle && <small className="muted">{it.subtitle}</small>}
-                      </div>
-                      <div className="lib-row-actions">
+                    <div key={it.itemId} className="lib-poster-card">
+                      <button
+                        type="button"
+                        className="lib-poster-btn"
+                        onClick={() => activeDomain === 'anime' && onInspectAnime(Number(it.itemId))}
+                      >
+                        <div className={mediaAspectClass}>
+                          {it.imageUrl ? (
+                            <img src={it.imageUrl} alt={it.title} loading="lazy" />
+                          ) : (
+                            <div className="poster-fallback">{domainMeta.icon}</div>
+                          )}
+                          <span className="lib-poster-badge">#{idx + 1}</span>
+                        </div>
+                        <div className="lib-poster-meta">
+                          <strong title={it.title}>{it.title}</strong>
+                          {it.subtitle && <small>{it.subtitle}</small>}
+                        </div>
+                      </button>
+                      <div className="lib-poster-tools">
                         <button
                           type="button"
                           className="quiet lib-mini-btn"
                           disabled={idx === 0}
-                          title="Đẩy lên"
+                          title="Chuyển sang trái"
                           onClick={() => void handleMoveFolderItem(activeFolder, idx, -1)}
                         >
-                          <ArrowUp size={13} strokeWidth={1.5} />
+                          <ArrowLeft size={12} strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
                           className="quiet lib-mini-btn"
                           disabled={idx === activeFolder.items.length - 1}
-                          title="Đẩy xuống"
+                          title="Chuyển sang phải"
                           onClick={() => void handleMoveFolderItem(activeFolder, idx, 1)}
                         >
-                          <ArrowDown size={13} strokeWidth={1.5} />
+                          <ArrowRight size={12} strokeWidth={1.5} />
                         </button>
                         <button
                           type="button"
@@ -610,7 +614,7 @@ export function UnifiedLibraryHub({
                           title={`Gỡ khỏi ${domainMeta.folderNoun}`}
                           onClick={() => void handleRemoveFromFolder(activeFolder.id, it.itemId)}
                         >
-                          <X size={13} strokeWidth={1.5} />
+                          <X size={12} strokeWidth={1.5} /> Gỡ
                         </button>
                       </div>
                     </div>
@@ -654,10 +658,10 @@ export function UnifiedLibraryHub({
                 <div className="lib-sections">
                   {(
                     [
-                      ['Liked', data?.anime.liked ?? [], 'liked'],
+                      ['Liked Anime', data?.anime.liked ?? [], 'liked'],
                       ['Watchlist', data?.anime.watchlist ?? [], 'watchlist'],
-                      ['Watched', data?.anime.watched ?? [], 'watched'],
-                      ['Passed', data?.anime.passed ?? [], 'passed'],
+                      ['Watched Anime', data?.anime.watched ?? [], 'watched'],
+                      ['Passed Anime', data?.anime.passed ?? [], 'passed'],
                     ] as [string, Anime[], string][]
                   ).map(([title, items, kind]) => {
                     const list = filterAndSort(items);
@@ -673,23 +677,30 @@ export function UnifiedLibraryHub({
                             Chưa có anime trong mục {title}.
                           </div>
                         ) : (
-                          <div className="lib-item-grid">
+                          <div className="lib-poster-grid">
                             {list.map((a) => (
-                              <div key={`${kind}-${a.id}`} className="lib-item-card">
-                                <div className="lib-item-top" onClick={() => onInspectAnime(a.id)}>
-                                  {a.imageUrl ? (
-                                    <img src={a.imageUrl} alt={a.title} className="lib-card-thumb" />
-                                  ) : (
-                                    <div className="lib-card-thumb lib-row-thumb-empty">A</div>
-                                  )}
-                                  <div className="lib-card-info">
-                                    <strong>{a.title}</strong>
-                                    <small className="muted">
-                                      ★ {a.score ? a.score.toFixed(2) : '—'} · {a.year ?? '—'} · {a.type}
+                              <div key={`${kind}-${a.id}`} className="lib-poster-card">
+                                <button type="button" className="lib-poster-btn" onClick={() => onInspectAnime(a.id)}>
+                                  <div className="lib-poster-media">
+                                    {a.imageUrl ? (
+                                      <img src={a.imageUrl} alt={a.title} loading="lazy" />
+                                    ) : (
+                                      <div className="poster-fallback">A</div>
+                                    )}
+                                    {a.score ? (
+                                      <span className="lib-poster-badge">
+                                        <Star size={10} fill="currentColor" strokeWidth={1.5} /> {a.score.toFixed(2)}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="lib-poster-meta">
+                                    <strong title={a.title}>{a.title}</strong>
+                                    <small>
+                                      {a.year ?? '—'} · {a.type}
                                     </small>
                                   </div>
-                                </div>
-                                <div className="lib-card-actions">
+                                </button>
+                                <div className="lib-poster-tools">
                                   {renderFolderPicker({
                                     itemId: String(a.id),
                                     title: a.title,
@@ -727,6 +738,14 @@ export function UnifiedLibraryHub({
                                           Like
                                         </button>
                                       )}
+                                      <button
+                                        type="button"
+                                        className="quiet lib-mini-btn"
+                                        disabled={busy}
+                                        onClick={() => void onAnimeTransition(a.id, 'requeue').then(loadUnified)}
+                                      >
+                                        Deck
+                                      </button>
                                     </>
                                   )}
                                 </div>
@@ -762,23 +781,24 @@ export function UnifiedLibraryHub({
                             </button>
                           </div>
                         ) : (
-                          <div className="lib-item-grid">
+                          <div className="lib-poster-grid">
                             {list.map((it) => (
-                              <div key={it.id} className="lib-item-card">
-                                <div className="lib-item-top">
-                                  {it.imageUrl ? (
-                                    <img src={it.imageUrl} alt={it.title} className="lib-card-thumb" />
-                                  ) : (
-                                    <div className="lib-card-thumb lib-row-thumb-empty">読</div>
-                                  )}
-                                  <div className="lib-card-info">
-                                    <strong>{it.title}</strong>
-                                    <small className="muted">
-                                      {it.format === 'NOVEL' ? 'Light Novel' : 'Manga'} · {it.genres.slice(0, 3).join(', ')}
-                                    </small>
+                              <div key={it.id} className="lib-poster-card">
+                                <div className="lib-poster-btn">
+                                  <div className="lib-poster-media">
+                                    {it.imageUrl ? (
+                                      <img src={it.imageUrl} alt={it.title} loading="lazy" />
+                                    ) : (
+                                      <div className="poster-fallback">読</div>
+                                    )}
+                                    <span className="lib-poster-badge">{it.format === 'NOVEL' ? 'LN' : 'MANGA'}</span>
+                                  </div>
+                                  <div className="lib-poster-meta">
+                                    <strong title={it.title}>{it.title}</strong>
+                                    <small>{it.genres.slice(0, 2).join(' · ') || 'YomiMatch'}</small>
                                   </div>
                                 </div>
-                                <div className="lib-card-actions">
+                                <div className="lib-poster-tools">
                                   {renderFolderPicker({
                                     itemId: it.id,
                                     title: it.title,
@@ -808,7 +828,7 @@ export function UnifiedLibraryHub({
                       <section className="lib-group">
                         <div className="lib-group-head">
                           <h3>
-                            Đã lưu ({list.length})
+                            Đã lưu <span>({list.length})</span>
                           </h3>
                           <button type="button" className="quiet lib-mini-btn" onClick={() => onOpenDomainApp(activeDomain)}>
                             Mở {domainMeta.label} →
@@ -820,21 +840,23 @@ export function UnifiedLibraryHub({
                             thêm vào thư viện &amp; tạo {domainMeta.folderNoun} riêng.
                           </div>
                         ) : (
-                          <div className="lib-item-grid">
+                          <div className="lib-poster-grid">
                             {list.map((it) => (
-                              <div key={it.id} className="lib-item-card">
-                                <div className="lib-item-top">
-                                  {it.imageUrl ? (
-                                    <img src={it.imageUrl} alt={it.title} className="lib-card-thumb" />
-                                  ) : (
-                                    <div className="lib-card-thumb lib-row-thumb-empty">{domainMeta.icon}</div>
-                                  )}
-                                  <div className="lib-card-info">
-                                    <strong>{it.title}</strong>
-                                    <small className="muted">{it.subtitle || it.tags.slice(0, 3).join(' · ')}</small>
+                              <div key={it.id} className="lib-poster-card">
+                                <div className="lib-poster-btn">
+                                  <div className={mediaAspectClass}>
+                                    {it.imageUrl ? (
+                                      <img src={it.imageUrl} alt={it.title} loading="lazy" />
+                                    ) : (
+                                      <div className="poster-fallback">{domainMeta.icon}</div>
+                                    )}
+                                  </div>
+                                  <div className="lib-poster-meta">
+                                    <strong title={it.title}>{it.title}</strong>
+                                    <small>{it.subtitle || it.tags.slice(0, 2).join(' · ')}</small>
                                   </div>
                                 </div>
-                                <div className="lib-card-actions">
+                                <div className="lib-poster-tools">
                                   {renderFolderPicker({
                                     itemId: it.id,
                                     title: it.title,

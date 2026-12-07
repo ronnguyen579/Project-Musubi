@@ -504,35 +504,47 @@ export function PlayMatchExperience({
     <div className="play-interactive-shell">
       {/* Top Sub-Navigation & Real Database Telemetry */}
       <div className="play-topbar">
-        <div className="play-subtabs" role="tablist" aria-label="PlayMatch views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'discover'}
-            className={'play-subtab ' + (subTab === 'discover' ? 'active' : '')}
-            onClick={() => setSubTab('discover')}
-          >
-            <SlidersHorizontal size={14} strokeWidth={1.5} /> Interactive Recommender ({interactive.items.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'shelves'}
-            className={'play-subtab ' + (subTab === 'shelves' ? 'active' : '')}
-            onClick={() => setSubTab('shelves')}
-          >
-            <Layers size={14} strokeWidth={1.5} /> Niche Collections thật ({interactive.collections.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === 'saved'}
-            className={'play-subtab ' + (subTab === 'saved' ? 'active' : '')}
-            onClick={() => setSubTab('saved')}
-          >
-            <Heart size={14} strokeWidth={1.5} /> Thư viện VN ({data?.saved.length ?? 0})
-          </button>
-        </div>
+        {activeTab ? (
+          <div className="yomi-active-heading">
+            <strong>
+              {subTab === 'discover'
+                ? `Interactive Recommender (${interactive.items.length})`
+                : subTab === 'shelves'
+                ? `Niche Collections (${interactive.collections.length})`
+                : `Saved & Played VN (${data?.saved.length ?? 0})`}
+            </strong>
+          </div>
+        ) : (
+          <div className="play-subtabs" role="tablist" aria-label="PlayMatch views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === 'discover'}
+              className={'play-subtab ' + (subTab === 'discover' ? 'active' : '')}
+              onClick={() => setSubTab('discover')}
+            >
+              <SlidersHorizontal size={14} strokeWidth={1.5} /> Interactive Recommender ({interactive.items.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === 'shelves'}
+              className={'play-subtab ' + (subTab === 'shelves' ? 'active' : '')}
+              onClick={() => setSubTab('shelves')}
+            >
+              <Layers size={14} strokeWidth={1.5} /> Niche Collections thật ({interactive.collections.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === 'saved'}
+              className={'play-subtab ' + (subTab === 'saved' ? 'active' : '')}
+              onClick={() => setSubTab('saved')}
+            >
+              <Heart size={14} strokeWidth={1.5} /> Thư viện VN ({data?.saved.length ?? 0})
+            </button>
+          </div>
+        )}
         <div className="play-topbar-actions">
           <button type="button" className="quiet" disabled={syncingDb} onClick={() => void syncDeepVndb()}>
             <RefreshCw size={13} strokeWidth={1.5} className={syncingDb ? 'spin-slow' : ''} />

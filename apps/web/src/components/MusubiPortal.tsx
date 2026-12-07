@@ -1070,35 +1070,47 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
       {error && <div className="musubi-warning">{error}</div>}
 
       <div className="yomi-controls">
-        <div className="yomi-view-tabs" role="tablist" aria-label="Chế độ YomiMatch">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'swipe'}
-            className={'yomi-vtab ' + (viewMode === 'swipe' ? 'active' : '')}
-            onClick={() => setViewMode('swipe')}
-          >
-            <Flame size={14} strokeWidth={1.5} /> Swipe &amp; Blind Hook ({deck.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'catalog'}
-            className={'yomi-vtab ' + (viewMode === 'catalog' ? 'active' : '')}
-            onClick={() => setViewMode('catalog')}
-          >
-            <LayoutGrid size={14} strokeWidth={1.5} /> Catalog &amp; Knowledge Graph
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'saved'}
-            className={'yomi-vtab ' + (viewMode === 'saved' ? 'active' : '')}
-            onClick={() => setViewMode('saved')}
-          >
-            <BookmarkCheck size={14} strokeWidth={1.5} /> Reading List ({data?.saved.length ?? 0})
-          </button>
-        </div>
+        {activeTab ? (
+          <div className="yomi-active-heading">
+            <strong>
+              {viewMode === 'swipe'
+                ? `Swipe & Blind Hook (${deck.length})`
+                : viewMode === 'catalog'
+                ? 'Catalog & Knowledge Graph'
+                : `Reading List (${data?.saved.length ?? 0})`}
+            </strong>
+          </div>
+        ) : (
+          <div className="yomi-view-tabs" role="tablist" aria-label="Chế độ YomiMatch">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'swipe'}
+              className={'yomi-vtab ' + (viewMode === 'swipe' ? 'active' : '')}
+              onClick={() => setViewMode('swipe')}
+            >
+              <Flame size={14} strokeWidth={1.5} /> Swipe &amp; Blind Hook ({deck.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'catalog'}
+              className={'yomi-vtab ' + (viewMode === 'catalog' ? 'active' : '')}
+              onClick={() => setViewMode('catalog')}
+            >
+              <LayoutGrid size={14} strokeWidth={1.5} /> Catalog &amp; Knowledge Graph
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'saved'}
+              className={'yomi-vtab ' + (viewMode === 'saved' ? 'active' : '')}
+              onClick={() => setViewMode('saved')}
+            >
+              <BookmarkCheck size={14} strokeWidth={1.5} /> Reading List ({data?.saved.length ?? 0})
+            </button>
+          </div>
+        )}
         <div className="yomi-filter-pills" role="group" aria-label="Lọc định dạng YomiMatch">
           {(['all', 'MANGA', 'NOVEL'] as const).map((f) => (
             <button

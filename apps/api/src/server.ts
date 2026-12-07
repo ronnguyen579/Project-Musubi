@@ -43,7 +43,7 @@ const app=Fastify({logger:true,bodyLimit:1024*128});
 await app.register(cors,{origin:process.env.WEB_ORIGIN?.split(',')??['http://localhost:5173'],credentials:true});
 const genres=z.array(z.string().trim().min(1).max(70)).max(150);
 const lengthSchema=z.enum(['all','one','short','medium','long','epic']);
-const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false)});
+const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false),onboardingCompleted:z.boolean().optional()});
 const feedbackBody=z.object({animeId:z.number().int().positive(),action:z.enum(['like','pass','watched'])});
 const recomQuery=z.object({size:z.coerce.number().int().min(1).max(24).default(8),lambda:z.coerce.number().min(0).max(1).default(.75)});
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -68,6 +68,8 @@ await db.query("CREATE TABLE IF NOT EXISTS reentry_queue (profile_id UUID NOT NU
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'content'");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS demographics TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS nsfw_enabled BOOLEAN NOT NULL DEFAULT false");
+await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false");
+await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS tutorial_completed BOOLEAN NOT NULL DEFAULT false");
 await db.query("ALTER TABLE IF EXISTS anime ADD COLUMN IF NOT EXISTS demographics TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("CREATE TABLE IF NOT EXISTS anilist_relation_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, relations JSONB NOT NULL DEFAULT '[]'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, mal_id INTEGER NOT NULL CHECK (mal_id>0), title TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(profile_id,mal_id))");
@@ -183,7 +185,7 @@ const getCachedProfile=async(tokenHash:string)=>{
  const now=Date.now();
  const hit=profileCache.get(tokenHash);
  if(hit&&hit.expiresAt>now)return hit;
- const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.nsfw_enabled,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
+ const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
  let row:any=null;
  let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;hasPassword:boolean}|null=null;
  if(sessionRes.rowCount){
@@ -191,7 +193,7 @@ const getCachedProfile=async(tokenHash:string)=>{
   row=r;
   account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',hasPassword:Boolean(r.account_has_password)};
  }else{
-  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled FROM profiles WHERE token_hash=$1',[tokenHash]);
+  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled,onboarding_completed,tutorial_completed FROM profiles WHERE token_hash=$1',[tokenHash]);
   if(!result.rowCount)return null;
   row=result.rows[0];
  }
@@ -369,9 +371,53 @@ app.put('/api/account',async(req,reply)=>{
  }catch(e){if(!err(reply,e))throw e}
 });
 
-app.post('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body||{});const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const id=randomUUID();const token=randomBytes(32).toString('hex');const client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO profiles (id,token_hash,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[id,hash(token),body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw]);if(body.mode==='lapsed')for(const animeId of [...new Set(body.watchedAnimeIds??[])])if(engine.byId.has(animeId))await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[id,animeId,'watched','onboarding']);await client.query('DELETE FROM musubi_yomi_cache');await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}setSessionCookie(req,reply,token);reply.code(201).send({token,profile:{id,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}})}catch(e){if(!err(reply,e))throw e}});
-app.get('/api/profile',async(req)=>({profile:getProfile(req),account:(req as any).account??null,history:await history(getProfile(req).id)}));
-app.put('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body);const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const p=getProfile(req);await db.query('UPDATE profiles SET display_name=$1,mode=$2,genres=$3,themes=$4,demographics=$5,artstyles=$6,length_preference=$7,past_genres=$8,explore_genres=$9,nsfw_enabled=$10,updated_at=now() WHERE id=$11',[body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw,p.id]);invalidateProfileCacheById(p.id);return {profile:{...p,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}}}catch(e){if(!err(reply,e))throw e}});
+app.post('/api/account/tutorial',async(req,reply)=>{
+ try{
+  const body=z.object({completed:z.boolean().default(true)}).parse(req.body||{});
+  const p=getProfile(req);
+  await db.query('UPDATE profiles SET tutorial_completed=$1,updated_at=now() WHERE id=$2',[body.completed,p.id]);
+  invalidateProfileCacheById(p.id);
+  return {ok:true,tutorialCompleted:body.completed};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.post('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body||{});const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const id=randomUUID();const token=randomBytes(32).toString('hex');const client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO profiles (id,token_hash,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled,onboarding_completed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)',[id,hash(token),body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw]);if(body.mode==='lapsed')for(const animeId of [...new Set(body.watchedAnimeIds??[])])if(engine.byId.has(animeId))await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[id,animeId,'watched','onboarding']);await client.query('DELETE FROM musubi_yomi_cache');await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}setSessionCookie(req,reply,token);reply.code(201).send({token,profile:{id,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}})}catch(e){if(!err(reply,e))throw e}});
+app.get('/api/profile',async(req)=>{
+ const p=getProfile(req);
+ const h=await history(p.id);
+ const raw=(req as any).profile;
+ const onboardingCompleted=Boolean(raw?.onboarding_completed)||h.length>0||(p.genres?.length??0)>0;
+ const tutorialCompleted=Boolean(raw?.tutorial_completed);
+ return {profile:p,account:(req as any).account??null,history:h,onboardingCompleted,tutorialCompleted};
+});
+app.put('/api/profile',async(req,reply)=>{
+ try{
+  const body=profileBody.parse(req.body);
+  const nsfw=Boolean(body.nsfwEnabled);
+  const safeGenres=filterNsfwTags(body.genres,nsfw);
+  const safeThemes=filterNsfwThemes(body.themes,nsfw);
+  const safePast=filterNsfwTags(body.pastGenres,nsfw);
+  const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);
+  const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];
+  const p=getProfile(req);
+  const nextOnboarding=body.onboardingCompleted!==undefined?body.onboardingCompleted:Boolean((req as any).profile?.onboarding_completed);
+  const client=await db.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('UPDATE profiles SET display_name=$1,mode=$2,genres=$3,themes=$4,demographics=$5,artstyles=$6,length_preference=$7,past_genres=$8,explore_genres=$9,nsfw_enabled=$10,onboarding_completed=$11,updated_at=now() WHERE id=$12',[body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw,nextOnboarding,p.id]);
+   if(body.mode==='lapsed'&&body.watchedAnimeIds?.length){
+    for(const animeId of [...new Set(body.watchedAnimeIds)]){
+     if(engine.byId.has(animeId)){
+      await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[p.id,animeId,'watched','onboarding']);
+     }
+    }
+   }
+   await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+  invalidateProfileCacheById(p.id);
+  return {profile:{...p,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw},onboardingCompleted:nextOnboarding};
+ }catch(e){if(!err(reply,e))throw e}
+});
 app.get('/api/options',async()=>optionsPayload);
 app.get('/api/onboarding/anime',async(req,reply)=>{const q=z.object({q:z.string().trim().max(90).default('')}).safeParse(req.query);if(!q.success)return reply.code(400).send({error:'Invalid search'});if(q.data.q.length<2)return {items:[]};const text=q.data.q.toLowerCase();return {items:catalog.filter(a=>!isNsfwAnime(a)&&(a.title+' '+a.titleEnglish).toLowerCase().includes(text)&&a.airedFrom&&a.airedFrom<=new Date().toISOString().slice(0,10)&&!/not yet aired|upcoming/i.test(a.status)).slice(0,14).map(a=>({id:a.id,title:a.title,year:a.year,imageUrl:a.imageUrl,genres:a.genres}))}});
 
