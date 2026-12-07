@@ -60,12 +60,12 @@ import { OtoMatchOrbit, type OtoSubTab } from './components/OtoMatchOrbit';
 import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExperience';
 import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
+import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
 
 const ROOT = '';
-const getToken = () => localStorage.getItem('animatch_session');
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
@@ -74,9 +74,9 @@ async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
     try {
       res = await fetch(ROOT + path, {
         ...opt,
+        credentials: 'include',
         headers: {
           ...(opt.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
           ...opt.headers,
         },
       });
@@ -859,6 +859,7 @@ function App() {
   const [tabiTab, setTabiTab] = useState<TabiSubTab>(initialRoute.tabiTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
   const [options, setOptions] = useState<OptionsData>(EMPTY_OPTIONS);
   const [deck, setDeck] = useState<Recommendation[]>([]);
@@ -918,15 +919,14 @@ function App() {
   const syncEpochRef = useRef(0);
   const pendingSwipesRef = useRef(0);
 
-  const refresh = useCallback(async () => {
-    if (!getToken()) return;
+  const refresh = useCallback(async (silentUnauth = false) => {
     syncEpochRef.current += 1;
     setBusy(true);
     try {
       await syncChainRef.current.catch(() => {});
       swipedIdsRef.current.clear();
-      const [p, r, l, v] = await Promise.all([
-        api<{ profile: Profile; account?: AccountInfo | null; history: any[] }>('/api/profile'),
+      const p = await api<{ profile: Profile; account?: AccountInfo | null; history: any[] }>('/api/profile');
+      const [r, l, v] = await Promise.all([
         api<{ items: Recommendation[]; pivot: { active: boolean; reason: string | null } }>(`/api/recommendations?size=${DECK_SIZE}`),
         api<any>('/api/library'),
         api<VibeData>('/api/vibe'),
@@ -939,9 +939,10 @@ function App() {
       setLibrary(l);
       setVibe(v);
     } catch (e) {
-      toast.error(String(e));
+      if (!silentUnauth) toast.error(String(e));
     } finally {
       setBusy(false);
+      setAuthChecked(true);
     }
   }, []);
 
@@ -968,7 +969,7 @@ function App() {
         .then((data) => {
           if (!active) return;
           setOptions(data);
-          if (getToken()) void refresh();
+          void refresh(true);
         })
         .catch((e) => {
           if (!active) return;
@@ -1019,10 +1020,9 @@ function App() {
   const create = async (p: Omit<Profile, 'id'>) => {
     setBusy(true);
     try {
-      const r = await api<{ token: string; profile: Profile }>('/api/profile', { method: 'POST', body: JSON.stringify(p) });
-      localStorage.setItem('animatch_session', r.token);
+      const r = await api<{ profile: Profile }>('/api/profile', { method: 'POST', body: JSON.stringify(p) });
       setProfile(r.profile);
-      await refresh();
+      await refresh(true);
       setTab('swipe');
       toast.success(`Chào ${r.profile.displayName}! Deck cá nhân hóa đã sẵn sàng.`);
     } catch (e) {
@@ -1200,32 +1200,69 @@ function App() {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' });
     } catch {}
-    localStorage.removeItem('animatch_session');
-    location.reload();
+    setProfile(null);
+    setAccount(null);
+    setHistory([]);
+    setLibrary(null);
+    setDeck([]);
+    toast.info('Đã đăng xuất khỏi tài khoản.');
   };
 
   const toaster = (
     <Toaster theme="dark" position="bottom-right" closeButton toastOptions={{ className: 'animatch-sonner-toast' }} />
   );
+  if (!authChecked) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <GlobalApiProgressBar />
+        <div className="auth-gate-screen">
+          <div className="auth-gate-loading">
+            <Logo />
+            <p className="muted">Đang kiểm tra phiên đăng nhập…</p>
+          </div>
+        </div>
+        {toaster}
+      </MotionConfig>
+    );
+  }
   if (!profile)
     return (
       <MotionConfig reducedMotion="user">
         <GlobalApiProgressBar />
-        <Intro options={options} onCreate={create} onOpenAuth={() => setAuthModalMode('login')} busy={busy} />
-        <AnimatePresence>
-          {authModalMode && (
+        <div className="auth-gate-screen">
+          <header className="auth-gate-header">
+            <Logo />
+            <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.12em' }}>
+              ANIMATCH · YOMIMATCH · OTOMATCH · PLAYMATCH · TABIMATCH
+            </span>
+          </header>
+          <div className="auth-gate-grid">
+            <div className="auth-gate-copy">
+              <span className="auth-eyebrow">PROJECT MUSUBI ECOSYSTEM</span>
+              <h1>
+                One taste. <em>Five worlds.</em>
+              </h1>
+              <p>
+                Đăng nhập hoặc đăng ký tài khoản để lưu Taste DNA, thư viện hợp nhất 5 phân hệ (Anime, Manga/Light Novel, Visual Novel,
+                Địa điểm, Âm nhạc), <strong>Pick 1 Tonight</strong> và <strong>Folder / Playlist</strong> cá nhân hóa trên mọi thiết bị.
+              </p>
+              <div className="auth-gate-pills">
+                <span>HttpOnly Session Cookie</span>
+                <span>Google Sign-In</span>
+                <span>5-Domain Library &amp; Playlists</span>
+              </div>
+            </div>
             <AuthModal
               apiFetch={api}
-              initialMode={authModalMode}
-              onClose={() => setAuthModalMode(null)}
+              initialMode="login"
+              embedded
               onSuccess={(acc) => {
                 setAccount(acc);
-                setAuthModalMode(null);
-                void refresh();
+                void refresh(true);
               }}
             />
-          )}
-        </AnimatePresence>
+          </div>
+        </div>
         {toaster}
       </MotionConfig>
     );
@@ -1413,10 +1450,16 @@ function App() {
                 setTab('profile');
               }}
             >
-              <div className="avatar">{profile.displayName.slice(0, 1).toUpperCase()}</div>
+              {account?.avatarUrl ? (
+                <img src={account.avatarUrl} alt="" className="avatar avatar-img" referrerPolicy="no-referrer" />
+              ) : (
+                <div className="avatar" style={account?.bannerColor ? { borderColor: account.bannerColor } : undefined}>
+                  {profile.displayName.slice(0, 1).toUpperCase()}
+                </div>
+              )}
               <div>
                 <b>{profile.displayName}</b>
-                <small>{modeLabel(profile.mode).toUpperCase()}</small>
+                <small>{account?.email ? account.email : modeLabel(profile.mode).toUpperCase()}</small>
               </div>
               <ChevronRight size={15} strokeWidth={1.5} />
             </button>
@@ -1689,98 +1732,35 @@ function App() {
                 )}
 
                 {activeApp === 'animatch' && tab === 'library' && (
-                  <>
-                    <div className="section-head">
-                      <h1>My Library.</h1>
-                      <button className="quiet" onClick={refresh}>
-                        <RefreshCw size={14} strokeWidth={1.5} /> Refresh
-                      </button>
-                    </div>
-                    <div className="stats">
-                      <div>
-                        <b>{history.length}</b>
-                        <span>SWIPES</span>
-                      </div>
-                      <div>
-                        <b>{library?.liked?.length ?? 0}</b>
-                        <span>LIKED</span>
-                      </div>
-                      <div>
-                        <b>{library?.watched?.length ?? 0}</b>
-                        <span>WATCHED</span>
-                      </div>
-                      <div>
-                        <b>{library?.watchlist?.length ?? 0}</b>
-                        <span>WATCHLIST</span>
-                      </div>
-                    </div>
-                    <PickTonight onBookmark={bookmark} />
-                    {(['liked', 'passed', 'watched', 'watchlist'] as const).map((k) => (
-                      <section key={k} className="library-section">
-                        <h2>
-                          {k === 'liked' ? (
-                            <>
-                              <Heart size={18} strokeWidth={1.5} /> Liked Anime
-                            </>
-                          ) : k === 'passed' ? (
-                            <>
-                              <X size={18} strokeWidth={1.5} /> Passed Anime
-                            </>
-                          ) : k === 'watched' ? (
-                            <>
-                              <Check size={18} strokeWidth={1.5} /> Watched Anime
-                            </>
-                          ) : (
-                            <>
-                              <BookMarked size={18} strokeWidth={1.5} /> Watchlist
-                            </>
-                          )}
-                        </h2>
-                        <div className="anime-grid">
-                          {(library?.[k] ?? []).filter(Boolean).map((a: Anime) => (
-                            <div className="library-item" key={a.id}>
-                              <button className="anime-tile" onClick={() => setExpanded(a.id)}>
-                                <Poster anime={a} />
-                              </button>
-                              <div className="library-tools">
-                                {k === 'watchlist' ? (
-                                  <button onClick={() => void removeBookmark(a.id)}>Remove</button>
-                                ) : (
-                                  <>
-                                    <button disabled={busy} onClick={() => void libraryTransition(a.id, 'requeue')}>
-                                      Back to deck
-                                    </button>
-                                    {k !== 'passed' && (
-                                      <button disabled={busy} onClick={() => void libraryTransition(a.id, 'pass')}>
-                                        Pass
-                                      </button>
-                                    )}
-                                    {k === 'passed' && (
-                                      <button disabled={busy} onClick={() => void libraryTransition(a.id, 'like')}>
-                                        Like
-                                      </button>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        {!library?.[k]?.length && <p className="muted">Chưa có anime nào.</p>}
-                      </section>
-                    ))}
-                  </>
+                  <UnifiedLibraryHub
+                    apiFetch={api}
+                    onInspectAnime={(id) => setExpanded(id)}
+                    onAnimeTransition={libraryTransition}
+                    onRemoveWatchlist={removeBookmark}
+                    onOpenDomainApp={(dom: LibraryDomain) => {
+                      if (dom === 'anime') {
+                        setActiveApp('animatch');
+                        setTab('swipe');
+                      } else {
+                        setActiveApp(dom);
+                      }
+                    }}
+                    busy={busy}
+                  />
                 )}
 
                 {activeApp === 'animatch' && tab === 'profile' && (
                   <ProfileEditor
                     profile={profile}
+                    account={account}
+                    apiFetch={api}
                     options={options}
                     save={saveProfile}
-                    reset={() => {
-                      localStorage.removeItem('animatch_session');
-                      location.reload();
+                    onAccountUpdated={(nextAcc, nextDisplayName) => {
+                      setAccount(nextAcc);
+                      if (nextDisplayName) setProfile((prev) => (prev ? { ...prev, displayName: nextDisplayName } : prev));
                     }}
+                    logout={handleLogout}
                     busy={busy}
                   />
                 )}
@@ -1848,20 +1828,35 @@ function App() {
   );
 }
 
+const BANNER_SWATCHES = ['#d94c3a', '#c9a962', '#5b8def', '#4ade80', '#b37feb', '#f472b6'];
+
 function ProfileEditor({
   profile,
+  account,
+  apiFetch,
   options,
   save,
-  reset,
+  onAccountUpdated,
+  logout,
   busy,
 }: {
   profile: Profile;
+  account: AccountInfo | null;
+  apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
   options: OptionsData;
   save: (p: Profile) => void;
-  reset: () => void;
+  onAccountUpdated: (acc: AccountInfo, displayName?: string) => void;
+  logout: () => void;
   busy: boolean;
 }) {
   const [name, setName] = useState(profile.displayName);
+  const [bio, setBio] = useState(account?.bio ?? '');
+  const [avatarUrl, setAvatarUrl] = useState(account?.avatarUrl ?? '');
+  const [bannerColor, setBannerColor] = useState(account?.bannerColor ?? '#d94c3a');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [accBusy, setAccBusy] = useState(false);
+
   const [g, setG] = useState(profile.genres);
   const [themes, setThemes] = useState(profile.themes);
   const [demographics, setDemographics] = useState(profile.demographics || []);
@@ -1882,7 +1877,43 @@ function ProfileEditor({
     setG(profile.genres);
     setThemes(profile.themes);
     setDemographics(profile.demographics || []);
-  }, [profile.nsfwEnabled, profile.genres, profile.themes, profile.demographics]);
+    setName(profile.displayName);
+  }, [profile.nsfwEnabled, profile.genres, profile.themes, profile.demographics, profile.displayName]);
+
+  useEffect(() => {
+    setBio(account?.bio ?? '');
+    setAvatarUrl(account?.avatarUrl ?? '');
+    setBannerColor(account?.bannerColor ?? '#d94c3a');
+  }, [account?.bio, account?.avatarUrl, account?.bannerColor]);
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccBusy(true);
+    try {
+      const payload: Record<string, string> = {
+        displayName: name.trim() || profile.displayName,
+        bio: bio.trim(),
+        avatarUrl: avatarUrl.trim(),
+        bannerColor,
+      };
+      if (newPassword) {
+        payload.newPassword = newPassword;
+        if (currentPassword) payload.currentPassword = currentPassword;
+      }
+      const res = await apiFetch<{ account: AccountInfo; displayName: string }>('/api/account', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      onAccountUpdated(res.account, res.displayName);
+      setCurrentPassword('');
+      setNewPassword('');
+      toast.success('Đã cập nhật hồ sơ tài khoản!');
+    } catch (err) {
+      toast.error(String(err));
+    } finally {
+      setAccBusy(false);
+    }
+  };
 
   const tog = (items: string[], set: (v: string[]) => void, s: string) =>
     set(items.includes(s) ? items.filter((x) => x !== s) : [...items, s]);
@@ -1899,12 +1930,100 @@ function ProfileEditor({
 
   return (
     <div className="preferences">
-      <h1>Fine-tune your taste.</h1>
-      <p>Chọn từ 60+ thể loại &amp; sub-genre, cùng Demographics và chế độ gợi ý. Thay đổi áp dụng ngay cho các deck tiếp theo.</p>
-      <label className="field">
-        Tên hiển thị
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
+      <h1>Account &amp; Taste Profile.</h1>
+      <p>Tùy chỉnh thông tin tài khoản cá nhân, đổi mật khẩu, và tinh chỉnh gu thưởng thức chung cho cả 5 phân hệ.</p>
+
+      {account && (
+        <form className="account-profile-card" onSubmit={handleSaveAccount}>
+          <div className="account-banner" style={{ borderColor: bannerColor, background: `linear-gradient(120deg, ${bannerColor}24, transparent 70%)` }}>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={name} className="account-avatar-lg" referrerPolicy="no-referrer" />
+            ) : (
+              <div className="account-avatar-lg account-avatar-fallback" style={{ borderColor: bannerColor }}>
+                {(name || account.email).slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <strong>{name || 'Anime Explorer'}</strong>
+              <div className="mono muted" style={{ fontSize: 12 }}>
+                {account.email}
+              </div>
+              {bio && <p className="account-bio-preview">{bio}</p>}
+            </div>
+          </div>
+
+          <div className="account-grid">
+            <label className="field">
+              Tên hiển thị
+              <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label className="field">
+              Avatar URL (https://…)
+              <input value={avatarUrl} maxLength={500} placeholder="https://..." onChange={(e) => setAvatarUrl(e.target.value)} />
+            </label>
+          </div>
+
+          <label className="field">
+            Giới thiệu ngắn (Bio)
+            <textarea
+              rows={2}
+              maxLength={240}
+              placeholder="Ví dụ: Mê cyberpunk 90s, City Pop đêm muộn và Visual Novel trinh thám…"
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+            />
+          </label>
+
+          <div className="account-color-row">
+            <span className="muted" style={{ fontSize: 12 }}>
+              Màu đại diện hồ sơ:
+            </span>
+            <div className="lib-color-row">
+              {BANNER_SWATCHES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={c}
+                  className={'lib-color-dot ' + (bannerColor === c ? 'picked' : '')}
+                  style={{ background: c }}
+                  onClick={() => setBannerColor(c)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="account-grid">
+            {account.hasPassword && (
+              <label className="field">
+                Mật khẩu hiện tại (nếu muốn đổi)
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </label>
+            )}
+            <label className="field">
+              {account.hasPassword ? 'Mật khẩu mới (tối thiểu 6 ký tự)' : 'Tạo mật khẩu đăng nhập Email (tùy chọn)'}
+              <input
+                type="password"
+                minLength={6}
+                autoComplete="new-password"
+                placeholder="Để trống nếu không đổi"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div className="action-row" style={{ marginTop: 4 }}>
+            <button type="submit" className="primary" disabled={accBusy}>
+              {accBusy ? 'Đang lưu…' : 'Lưu hồ sơ tài khoản'} <Check size={14} strokeWidth={1.5} />
+            </button>
+          </div>
+        </form>
+      )}
       <div className="nsfw-panel">
         <div>
           <b>NSFW MODE (18+)</b>
@@ -1990,10 +2109,10 @@ function ProfileEditor({
         <button
           className="quiet"
           onClick={() => {
-            if (confirm('Đổi phiên ẩn danh? Lịch sử cũ sẽ không còn truy cập được nếu mất token.')) reset();
+            if (confirm('Đăng xuất khỏi tài khoản trên trình duyệt này?')) logout();
           }}
         >
-          <LogOut size={14} strokeWidth={1.5} /> New profile
+          <LogOut size={14} strokeWidth={1.5} /> Đăng xuất
         </button>
       </div>
     </div>

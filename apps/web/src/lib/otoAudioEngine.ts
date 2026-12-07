@@ -57,10 +57,7 @@ interface ArmedTransition {
   executing: boolean;
 }
 
-const getAuthHeader = (): Record<string, string> => {
-  const token = localStorage.getItem('animatch_session');
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
+// Session authentication is handled automatically via HttpOnly cookies (`credentials: 'include'`).
 
 function makeEqualPowerCurve(length: number, fadeIn: boolean): Float32Array<ArrayBuffer> {
   const arr = new Float32Array(new ArrayBuffer(length * 4));
@@ -168,7 +165,7 @@ export class OtoAudioEngine {
         const ctx = this.ensureContext();
         const url = track.streamUrl || track.previewUrl!;
         const res = await fetch(url, {
-          headers: track.streamUrl ? getAuthHeader() : undefined,
+          credentials: track.streamUrl ? 'include' : 'omit',
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arrayBuf = await res.arrayBuffer();

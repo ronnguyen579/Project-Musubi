@@ -7,10 +7,12 @@ export type AccountInfo = {
   id: string;
   email: string;
   avatarUrl?: string;
+  bio?: string;
+  bannerColor?: string;
+  hasPassword?: boolean;
 };
 
 type AuthSuccessPayload = {
-  token: string;
   account: AccountInfo;
   profileId: string;
 };
@@ -19,7 +21,8 @@ interface AuthModalProps {
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
   initialMode?: 'login' | 'register';
   hasAnonProgress?: boolean;
-  onClose: () => void;
+  embedded?: boolean;
+  onClose?: () => void;
   onSuccess: (account: AccountInfo) => void;
 }
 
@@ -40,6 +43,7 @@ export function AuthModal({
   apiFetch,
   initialMode = 'login',
   hasAnonProgress = false,
+  embedded = false,
   onClose,
   onSuccess,
 }: AuthModalProps) {
@@ -54,12 +58,13 @@ export function AuthModal({
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (embedded || !onClose) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [embedded, onClose]);
 
   useEffect(() => {
     let active = true;
@@ -96,7 +101,6 @@ export function AuthModal({
               method: 'POST',
               body: JSON.stringify({ credential: resp.credential }),
             });
-            localStorage.setItem('animatch_session', res.token);
             toast.success(`Đã đăng nhập Google: ${res.account.email}`);
             onSuccess(res.account);
           } catch (e) {
@@ -169,8 +173,7 @@ export function AuthModal({
         method: 'POST',
         body: JSON.stringify(body),
       });
-      localStorage.setItem('animatch_session', res.token);
-      toast.success(mode === 'register' ? 'Đăng ký thành công và đã đồng bộ hồ sơ!' : `Chào mừng quay lại, ${res.account.email}`);
+      toast.success(mode === 'register' ? 'Đăng ký tài khoản thành công!' : `Chào mừng quay lại, ${res.account.email}`);
       onSuccess(res.account);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -178,6 +181,128 @@ export function AuthModal({
       setBusy(false);
     }
   };
+
+  const card = (
+    <motion.div
+      className="auth-modal"
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.18 }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="auth-modal-head">
+        <div>
+          <span className="auth-eyebrow">PROJECT MUSUBI · ACCOUNT</span>
+          <h2>{mode === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới'}</h2>
+        </div>
+        {!embedded && onClose && (
+          <button type="button" className="auth-close-btn" onClick={onClose} aria-label="Đóng">
+            <X size={16} strokeWidth={1.5} />
+          </button>
+        )}
+      </div>
+
+      <p className="auth-sub">
+        {mode === 'register' && hasAnonProgress
+          ? 'Tạo tài khoản để đồng bộ toàn bộ thư viện 5 phân hệ (Anime, Manga, VN, Địa điểm, Âm nhạc) và Playlist riêng trên mọi thiết bị.'
+          : 'Đăng nhập bằng Email/Mật khẩu hoặc Google để lưu hồ sơ, thư viện 5 phân hệ, Folder & Playlist cá nhân (không phụ thuộc localStorage).'}
+      </p>
+
+      <div className="auth-mode-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'login'}
+          className={mode === 'login' ? 'active' : ''}
+          onClick={() => {
+            setMode('login');
+            setError('');
+          }}
+        >
+          <LogIn size={13} strokeWidth={1.5} /> Đăng nhập
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'register'}
+          className={mode === 'register' ? 'active' : ''}
+          onClick={() => {
+            setMode('register');
+            setError('');
+          }}
+        >
+          <UserPlus size={13} strokeWidth={1.5} /> Đăng ký
+        </button>
+      </div>
+
+      {googleClientId ? (
+        <div className="auth-google-box">
+          <div ref={googleBtnRef} className="auth-google-slot" />
+          {!googleReady && <small className="muted">Đang tải nút Google Sign-In…</small>}
+          <div className="auth-divider">
+            <span>HOẶC DÙNG EMAIL</span>
+          </div>
+        </div>
+      ) : (
+        <div className="auth-google-hint">
+          <small className="muted">
+            Để bật nút Đăng nhập Google, thêm biến môi trường <code>GOOGLE_CLIENT_ID</code> vào backend Railway.
+          </small>
+        </div>
+      )}
+
+      <form className="auth-form" onSubmit={handleSubmit}>
+        {mode === 'register' && (
+          <label className="auth-field">
+            <span>Tên hiển thị (tùy chọn)</span>
+            <input
+              type="text"
+              maxLength={60}
+              placeholder="Anime Explorer"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </label>
+        )}
+        <label className="auth-field">
+          <span>
+            <Mail size={12} strokeWidth={1.5} /> Email
+          </span>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label className="auth-field">
+          <span>
+            <Lock size={12} strokeWidth={1.5} /> Mật khẩu
+          </span>
+          <input
+            type="password"
+            required
+            minLength={mode === 'register' ? 6 : 1}
+            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+            placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : 'Nhập mật khẩu'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+
+        {error && <div className="auth-error">{error}</div>}
+
+        <button type="submit" className="primary auth-submit-btn" disabled={busy}>
+          {busy ? 'Đang xử lý…' : mode === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản'}
+        </button>
+      </form>
+    </motion.div>
+  );
+
+  if (embedded) return card;
 
   return (
     <motion.div
@@ -190,121 +315,7 @@ export function AuthModal({
       exit={{ opacity: 0 }}
       onClick={onClose}
     >
-      <motion.div
-        className="auth-modal"
-        initial={{ opacity: 0, y: 12, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 8 }}
-        transition={{ duration: 0.18 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="auth-modal-head">
-          <div>
-            <span className="auth-eyebrow">ACCOUNT &amp; SYNC</span>
-            <h2>{mode === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới'}</h2>
-          </div>
-          <button type="button" className="auth-close-btn" onClick={onClose} aria-label="Đóng">
-            <X size={16} strokeWidth={1.5} />
-          </button>
-        </div>
-
-        <p className="auth-sub">
-          {mode === 'register' && hasAnonProgress
-            ? 'Taste DNA, lịch sử Swipe và danh sách Musubi hiện tại trên máy này sẽ được gắn trực tiếp vào tài khoản mới của bạn.'
-            : 'Đăng nhập để đồng bộ Taste DNA, Library, Reading List và PlayMatch giữa nhiều thiết bị.'}
-        </p>
-
-        <div className="auth-mode-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={mode === 'login' ? 'active' : ''}
-            onClick={() => {
-              setMode('login');
-              setError('');
-            }}
-          >
-            <LogIn size={13} strokeWidth={1.5} /> Đăng nhập
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={mode === 'register' ? 'active' : ''}
-            onClick={() => {
-              setMode('register');
-              setError('');
-            }}
-          >
-            <UserPlus size={13} strokeWidth={1.5} /> Đăng ký
-          </button>
-        </div>
-
-        {googleClientId ? (
-          <div className="auth-google-box">
-            <div ref={googleBtnRef} className="auth-google-slot" />
-            {!googleReady && <small className="muted">Đang tải nút Google Sign-In…</small>}
-            <div className="auth-divider">
-              <span>HOẶC DÙNG EMAIL</span>
-            </div>
-          </div>
-        ) : (
-          <div className="auth-google-hint">
-            <small className="muted">
-              Để bật nút Đăng nhập Google, thêm biến môi trường <code>GOOGLE_CLIENT_ID</code> vào backend Railway.
-            </small>
-          </div>
-        )}
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <label className="auth-field">
-              <span>Tên hiển thị (tùy chọn)</span>
-              <input
-                type="text"
-                maxLength={60}
-                placeholder="Anime Explorer"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-              />
-            </label>
-          )}
-          <label className="auth-field">
-            <span>
-              <Mail size={12} strokeWidth={1.5} /> Email
-            </span>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
-          <label className="auth-field">
-            <span>
-              <Lock size={12} strokeWidth={1.5} /> Mật khẩu
-            </span>
-            <input
-              type="password"
-              required
-              minLength={mode === 'register' ? 6 : 1}
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-              placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : 'Nhập mật khẩu'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
-
-          {error && <div className="auth-error">{error}</div>}
-
-          <button type="submit" className="primary auth-submit-btn" disabled={busy}>
-            {busy ? 'Đang xử lý…' : mode === 'login' ? 'Đăng nhập' : 'Đăng ký & Đồng bộ'}
-          </button>
-        </form>
-      </motion.div>
+      {card}
     </motion.div>
   );
 }

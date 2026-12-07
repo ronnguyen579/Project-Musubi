@@ -210,6 +210,8 @@ CREATE TABLE IF NOT EXISTS user_accounts (
  password_hash TEXT,
  google_sub TEXT UNIQUE,
  avatar_url TEXT NOT NULL DEFAULT '',
+ bio TEXT NOT NULL DEFAULT '',
+ banner_color TEXT NOT NULL DEFAULT '#d94c3a',
  profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -218,4 +220,25 @@ CREATE TABLE IF NOT EXISTS user_sessions (
  account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
  profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS user_library_folders (
+ id UUID PRIMARY KEY,
+ profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ domain TEXT NOT NULL CHECK (domain IN ('anime','yomi','play','tabi','oto')),
+ name TEXT NOT NULL,
+ category TEXT NOT NULL DEFAULT '',
+ color TEXT NOT NULL DEFAULT '#d94c3a',
+ position INTEGER NOT NULL DEFAULT 0,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS user_library_folder_items (
+ folder_id UUID NOT NULL REFERENCES user_library_folders(id) ON DELETE CASCADE,
+ item_id TEXT NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ subtitle TEXT NOT NULL DEFAULT '',
+ image_url TEXT NOT NULL DEFAULT '',
+ meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+ position INTEGER NOT NULL DEFAULT 0,
+ added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY (folder_id, item_id)
 );

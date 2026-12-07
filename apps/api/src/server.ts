@@ -40,7 +40,7 @@ import {
 import { buildTabiBridge } from './tabi.js';
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL, max:20, idleTimeoutMillis:30_000, connectionTimeoutMillis:10_000});
 const app=Fastify({logger:true,bodyLimit:1024*128});
-await app.register(cors,{origin:process.env.WEB_ORIGIN?.split(',')??['http://localhost:5173']});
+await app.register(cors,{origin:process.env.WEB_ORIGIN?.split(',')??['http://localhost:5173'],credentials:true});
 const genres=z.array(z.string().trim().min(1).max(70)).max(150);
 const lengthSchema=z.enum(['all','one','short','medium','long','epic']);
 const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false)});
@@ -83,8 +83,12 @@ await db.query("CREATE TABLE IF NOT EXISTS oto_tracks (id TEXT PRIMARY KEY, titl
 await db.query("CREATE TABLE IF NOT EXISTS musubi_play_collections (id TEXT PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, curator_name TEXT NOT NULL DEFAULT 'Curator', title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', niche_tags TEXT[] NOT NULL DEFAULT '{}', item_ids TEXT[] NOT NULL DEFAULT '{}', source_kind TEXT NOT NULL DEFAULT 'animatch', source_url TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("ALTER TABLE IF EXISTS musubi_play_collections ADD COLUMN IF NOT EXISTS source_kind TEXT NOT NULL DEFAULT 'animatch'");
 await db.query("ALTER TABLE IF EXISTS musubi_play_collections ADD COLUMN IF NOT EXISTS source_url TEXT NOT NULL DEFAULT ''");
-await db.query("CREATE TABLE IF NOT EXISTS user_accounts (id UUID PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT, google_sub TEXT UNIQUE, avatar_url TEXT NOT NULL DEFAULT '', profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS user_accounts (id UUID PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT, google_sub TEXT UNIQUE, avatar_url TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '', banner_color TEXT NOT NULL DEFAULT '#d94c3a', profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''");
+await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#d94c3a'");
 await db.query("CREATE TABLE IF NOT EXISTS user_sessions (token_hash TEXT PRIMARY KEY, account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS user_library_folders (id UUID PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, domain TEXT NOT NULL CHECK (domain IN ('anime','yomi','play','tabi','oto')), name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '#d94c3a', position INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS user_library_folder_items (folder_id UUID NOT NULL REFERENCES user_library_folders(id) ON DELETE CASCADE, item_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', meta JSONB NOT NULL DEFAULT '{}'::jsonb, position INTEGER NOT NULL DEFAULT 0, added_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (folder_id, item_id))");
 const rows=await db.query('SELECT * FROM anime ORDER BY id');
 const catalog=rows.rows.map(rowAnime);
 if(catalog.length===0){
@@ -131,8 +135,36 @@ const embMeta=fileURLToPath(new URL('../../../data/visual_embeddings_ids.json',i
 const loadedVisual=loadVisualEmbeddingsFromDisk(embBin,embMeta);
 const visualEmbeddingCount=engine.loadVisualEmbeddings(loadedVisual.embeddings);
 app.log.info({anime:catalog.length,visualEmbeddings:visualEmbeddingCount,visualModel:loadedVisual.model,franchiseLinks:franchiseLinkCount,localRelations:localRelations.size},'Engine initialized');
+const SESSION_COOKIE_NAME='animatch_sid';
+const parseCookieToken=(cookieHeader?:string)=>{
+ if(!cookieHeader)return '';
+ for(const part of cookieHeader.split(';')){
+  const idx=part.indexOf('=');
+  if(idx<0)continue;
+  if(part.slice(0,idx).trim()===SESSION_COOKIE_NAME){
+   return decodeURIComponent(part.slice(idx+1).trim());
+  }
+ }
+ return '';
+};
+const extractRequestToken=(req:any)=>{
+ const fromCookie=parseCookieToken(req.headers.cookie);
+ if(/^[a-f0-9]{64}$/.test(fromCookie))return fromCookie;
+ const auth=req.headers.authorization??'';
+ const fromHeader=auth.startsWith('Bearer ')?auth.slice(7):'';
+ return /^[a-f0-9]{64}$/.test(fromHeader)?fromHeader:'';
+};
+const setSessionCookie=(req:any,reply:any,token:string)=>{
+ const isSecure=req.headers['x-forwarded-proto']==='https'||process.env.NODE_ENV==='production';
+ reply.header('Set-Cookie',`${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isSecure?'; Secure':''}`);
+};
+const clearSessionCookie=(req:any,reply:any)=>{
+ const isSecure=req.headers['x-forwarded-proto']==='https'||process.env.NODE_ENV==='production';
+ reply.header('Set-Cookie',`${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isSecure?'; Secure':''}`);
+};
+
 const PROFILE_CACHE_TTL_MS=60_000;
-const profileCache=new Map<string,{row:any;account:{id:string;email:string;avatarUrl:string}|null;expiresAt:number}>();
+const profileCache=new Map<string,{row:any;account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;hasPassword:boolean}|null;expiresAt:number}>();
 const invalidateProfileCacheById=(profileId:string)=>{
  for(const [k,v] of profileCache)if(v.row?.id===profileId)profileCache.delete(k);
 };
@@ -151,13 +183,13 @@ const getCachedProfile=async(tokenHash:string)=>{
  const now=Date.now();
  const hit=profileCache.get(tokenHash);
  if(hit&&hit.expiresAt>now)return hit;
- const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.nsfw_enabled,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
+ const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.nsfw_enabled,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
  let row:any=null;
- let account:{id:string;email:string;avatarUrl:string}|null=null;
+ let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;hasPassword:boolean}|null=null;
  if(sessionRes.rowCount){
   const r=sessionRes.rows[0];
   row=r;
-  account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||''};
+  account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',hasPassword:Boolean(r.account_has_password)};
  }else{
   const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled FROM profiles WHERE token_hash=$1',[tokenHash]);
   if(!result.rowCount)return null;
@@ -169,10 +201,10 @@ const getCachedProfile=async(tokenHash:string)=>{
  return entry;
 };
 app.addHook('onRequest', async(req,reply)=>{
- if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||/^\/api\/anime\/\d+\/media(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google')return;
- const auth=req.headers.authorization??'';const token=auth.startsWith('Bearer ')?auth.slice(7):'';if(!/^[a-f0-9]{64}$/.test(token)){reply.code(401).send({error:'Missing anonymous session token'});return}
+ if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||/^\/api\/anime\/\d+\/media(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google'||req.url==='/api/auth/logout')return;
+ const token=extractRequestToken(req);if(!token){reply.code(401).send({error:'Vui lòng đăng nhập để tiếp tục'});return}
  const tokenHash=hash(token);
- const cached=await getCachedProfile(tokenHash);if(!cached){reply.code(401).send({error:'Session not found'});return}
+ const cached=await getCachedProfile(tokenHash);if(!cached){reply.code(401).send({error:'Phiên đăng nhập không hợp lệ hoặc đã hết hạn'});return}
  (req as any).profile=cached.row;(req as any).account=cached.account;(req as any).tokenHash=tokenHash;
 });
 const getProfile=(req:any):Profile=>{const x=req.profile;return {id:x.id,displayName:x.display_name,mode:x.mode||'content',genres:x.genres,themes:x.themes,demographics:x.demographics||[],artstyles:x.artstyles,lengthPreference:x.length_preference??'all',pastGenres:x.past_genres??[],exploreGenres:x.explore_genres??[],nsfwEnabled:Boolean(x.nsfw_enabled)}};
@@ -193,9 +225,8 @@ const nsfwOnlyThemeSet=new Set(optionsPayload.nsfwThemes);
 const filterNsfwTags=(xs:string[],allow:boolean)=>allow?xs:xs.filter(g=>!isNsfwTag(g));
 const filterNsfwThemes=(xs:string[],allow:boolean)=>allow?xs:xs.filter(t=>!isNsfwTag(t)&&!nsfwOnlyThemeSet.has(t));
 const resolveAnonProfileForLink=async(req:any)=>{
- const auth=req.headers.authorization??'';
- const token=auth.startsWith('Bearer ')?auth.slice(7):'';
- if(!/^[a-f0-9]{64}$/.test(token))return null;
+ const token=extractRequestToken(req);
+ if(!token)return null;
  const r=await db.query('SELECT p.id FROM profiles p LEFT JOIN user_accounts ua ON ua.profile_id=p.id WHERE p.token_hash=$1 AND ua.id IS NULL',[hash(token)]);
  return r.rowCount?String(r.rows[0].id):null;
 };
@@ -226,20 +257,22 @@ app.post('/api/auth/register',async(req,reply)=>{
   const accountId=randomUUID();
   await db.query('INSERT INTO user_accounts(id,email,password_hash,profile_id) VALUES ($1,$2,$3,$4)',[accountId,email,hashPassword(body.password),profileId]);
   const token=await createAccountSession(accountId,profileId);
-  return reply.code(201).send({token,account:{id:accountId,email,avatarUrl:''},profileId});
+  setSessionCookie(req,reply,token);
+  return reply.code(201).send({account:{id:accountId,email,avatarUrl:'',bio:'',bannerColor:'#d94c3a',hasPassword:true},profileId});
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/login',async(req,reply)=>{
  try{
   const body=z.object({email:z.string().trim().email().max(160),password:z.string().min(1).max(120)}).parse(req.body||{});
   const email=body.email.toLowerCase();
-  const res=await db.query('SELECT id,email,password_hash,avatar_url,profile_id FROM user_accounts WHERE email=$1',[email]);
+  const res=await db.query('SELECT id,email,password_hash,avatar_url,bio,banner_color,profile_id FROM user_accounts WHERE email=$1',[email]);
   if(!res.rowCount)return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
   const acc=res.rows[0];
   if(!acc.password_hash)return reply.code(400).send({error:'Tài khoản này đăng ký bằng Google. Vui lòng chọn Đăng nhập với Google.'});
   if(!verifyPassword(body.password,acc.password_hash))return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
   const token=await createAccountSession(acc.id,acc.profile_id);
-  return {token,account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||''},profileId:acc.profile_id};
+  setSessionCookie(req,reply,token);
+  return {account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',hasPassword:true},profileId:acc.profile_id};
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/google',async(req,reply)=>{
@@ -255,15 +288,23 @@ app.post('/api/auth/google',async(req,reply)=>{
   }
   const email=payload.email.toLowerCase();
   const avatarUrl=String(payload.picture||'');
-  const existing=await db.query('SELECT id,email,google_sub,avatar_url,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
+  const existing=await db.query('SELECT id,email,google_sub,avatar_url,bio,banner_color,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
   let accountId:string;
   let profileId:string;
+  let bio='';
+  let bannerColor='#d94c3a';
+  let hasPassword=false;
+  let finalAvatar=avatarUrl;
   if(existing.rowCount){
    const acc=existing.rows[0];
    accountId=acc.id;
    profileId=acc.profile_id;
-   if(!acc.google_sub||avatarUrl!==acc.avatar_url){
-    await db.query('UPDATE user_accounts SET google_sub=$1,avatar_url=$2 WHERE id=$3',[payload.sub,avatarUrl,accountId]);
+   bio=acc.bio||'';
+   bannerColor=acc.banner_color||'#d94c3a';
+   hasPassword=Boolean(acc.has_password);
+   finalAvatar=acc.avatar_url||avatarUrl;
+   if(!acc.google_sub||(!acc.avatar_url&&avatarUrl)){
+    await db.query('UPDATE user_accounts SET google_sub=$1,avatar_url=$2 WHERE id=$3',[payload.sub,finalAvatar,accountId]);
    }
   }else{
    profileId=(await resolveAnonProfileForLink(req))??'';
@@ -276,18 +317,59 @@ app.post('/api/auth/google',async(req,reply)=>{
    await db.query('INSERT INTO user_accounts(id,email,google_sub,avatar_url,profile_id) VALUES ($1,$2,$3,$4,$5)',[accountId,email,payload.sub,avatarUrl,profileId]);
   }
   const token=await createAccountSession(accountId,profileId);
-  return {token,account:{id:accountId,email,avatarUrl},profileId};
+  setSessionCookie(req,reply,token);
+  return {account:{id:accountId,email,avatarUrl:finalAvatar,bio,bannerColor,hasPassword},profileId};
  }catch(e){if(!err(reply,e))throw e}
 });
-app.post('/api/auth/logout',async(req)=>{
- if((req as any).tokenHash){
-  profileCache.delete((req as any).tokenHash);
-  await db.query('DELETE FROM user_sessions WHERE token_hash=$1',[(req as any).tokenHash]);
+app.post('/api/auth/logout',async(req,reply)=>{
+ const token=extractRequestToken(req);
+ if(token){
+  const th=hash(token);
+  profileCache.delete(th);
+  await db.query('DELETE FROM user_sessions WHERE token_hash=$1',[th]);
  }
+ clearSessionCookie(req,reply);
  return {ok:true};
 });
+app.put('/api/account',async(req,reply)=>{
+ try{
+  const acc=(req as any).account;
+  if(!acc)return reply.code(401).send({error:'Cần đăng nhập tài khoản để chỉnh sửa thông tin tài khoản.'});
+  const body=z.object({
+   displayName:z.string().trim().min(1).max(60).optional(),
+   bio:z.string().max(240).optional(),
+   avatarUrl:z.string().trim().max(500).refine(v=>!v||/^https?:\/\//i.test(v),'Avatar URL phải bắt đầu bằng http:// hoặc https://').optional(),
+   bannerColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+   currentPassword:z.string().max(120).optional(),
+   newPassword:z.string().min(6).max(120).optional(),
+  }).parse(req.body||{});
+  const p=getProfile(req);
+  if(body.displayName){
+   await db.query('UPDATE profiles SET display_name=$1,updated_at=now() WHERE id=$2',[body.displayName,p.id]);
+  }
+  const nextBio=body.bio!==undefined?body.bio:acc.bio;
+  const nextAvatar=body.avatarUrl!==undefined?body.avatarUrl:acc.avatarUrl;
+  const nextBanner=body.bannerColor!==undefined?body.bannerColor:acc.bannerColor;
+  let nextHasPassword=acc.hasPassword;
+  if(body.newPassword){
+   const pwRes=await db.query('SELECT password_hash FROM user_accounts WHERE id=$1',[acc.id]);
+   const existingHash=pwRes.rows[0]?.password_hash as string|null;
+   if(existingHash){
+    if(!body.currentPassword||!verifyPassword(body.currentPassword,existingHash)){
+     return reply.code(400).send({error:'Mật khẩu hiện tại không đúng.'});
+    }
+   }
+   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,password_hash=$4 WHERE id=$5',[nextBio,nextAvatar,nextBanner,hashPassword(body.newPassword),acc.id]);
+   nextHasPassword=true;
+  }else{
+   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3 WHERE id=$4',[nextBio,nextAvatar,nextBanner,acc.id]);
+  }
+  invalidateProfileCacheById(p.id);
+  return {account:{id:acc.id,email:acc.email,avatarUrl:nextAvatar,bio:nextBio,bannerColor:nextBanner,hasPassword:nextHasPassword},displayName:body.displayName||p.displayName};
+ }catch(e){if(!err(reply,e))throw e}
+});
 
-app.post('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body||{});const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const id=randomUUID();const token=randomBytes(32).toString('hex');const client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO profiles (id,token_hash,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[id,hash(token),body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw]);if(body.mode==='lapsed')for(const animeId of [...new Set(body.watchedAnimeIds??[])])if(engine.byId.has(animeId))await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[id,animeId,'watched','onboarding']);await client.query('DELETE FROM musubi_yomi_cache');await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}reply.code(201).send({token,profile:{id,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}})}catch(e){if(!err(reply,e))throw e}});
+app.post('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body||{});const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const id=randomUUID();const token=randomBytes(32).toString('hex');const client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO profiles (id,token_hash,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[id,hash(token),body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw]);if(body.mode==='lapsed')for(const animeId of [...new Set(body.watchedAnimeIds??[])])if(engine.byId.has(animeId))await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[id,animeId,'watched','onboarding']);await client.query('DELETE FROM musubi_yomi_cache');await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}setSessionCookie(req,reply,token);reply.code(201).send({token,profile:{id,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}})}catch(e){if(!err(reply,e))throw e}});
 app.get('/api/profile',async(req)=>({profile:getProfile(req),account:(req as any).account??null,history:await history(getProfile(req).id)}));
 app.put('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body);const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const p=getProfile(req);await db.query('UPDATE profiles SET display_name=$1,mode=$2,genres=$3,themes=$4,demographics=$5,artstyles=$6,length_preference=$7,past_genres=$8,explore_genres=$9,nsfw_enabled=$10,updated_at=now() WHERE id=$11',[body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw,p.id]);invalidateProfileCacheById(p.id);return {profile:{...p,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}}}catch(e){if(!err(reply,e))throw e}});
 app.get('/api/options',async()=>optionsPayload);
@@ -455,36 +537,301 @@ app.get('/api/franchise/:id',async(req,reply)=>{
 });
 app.post('/api/feedback',async(req,reply)=>{try{const b=feedbackBody.parse(req.body);if(!engine.byId.has(b.animeId))return reply.code(404).send({error:'Anime not found'});const p=getProfile(req);const [,r]=await Promise.all([db.query('DELETE FROM reentry_queue WHERE profile_id=$1 AND anime_id=$2',[p.id,b.animeId]),db.query('INSERT INTO interactions (profile_id,anime_id,action) VALUES ($1,$2,$3) RETURNING id',[p.id,b.animeId,b.action])]);let unlocked:Array<{id:number;title:string}>=[];if(b.action==='watched'){const h=await history(p.id);const watched=await getWatchedSet(p.id,h);const today=new Date().toISOString().slice(0,10);unlocked=engine.getUnlockedBy(b.animeId,watched).filter(a=>(p.nsfwEnabled||!isNsfwAnime(a))&&a.score!==null&&Number.isFinite(a.score)&&!!a.airedFrom&&a.airedFrom.slice(0,10)<=today&&!/not yet aired|not aired|upcoming/i.test(a.status??'')).map(a=>({id:a.id,title:a.title}));}return {ok:true,id:Number(r.rows[0].id),unlocked}}catch(e){if(!err(reply,e))throw e}});
 app.post('/api/feedback/undo',async(req)=>{const p=getProfile(req);const deleted=await db.query('DELETE FROM interactions WHERE id=(SELECT MAX(id) FROM interactions WHERE profile_id=$1) AND profile_id=$1 RETURNING anime_id,action',[p.id]);return {undone:deleted.rows[0]??null}});
-// Tonight pick: deterministic per day and reroll, among LIKED but not already watchlisted.
+// Tonight pick: deterministic per day and reroll, across all 5 domains (or inside a custom folder/playlist).
 app.get('/api/library/pick-tonight',async(req,reply)=>{
- const query=z.object({reroll:z.coerce.number().int().min(0).max(1000).default(0)}).safeParse(req.query);
- if(!query.success)return reply.code(400).send({error:'Invalid reroll'});
- const p=getProfile(req);const [h,w]=await Promise.all([history(p.id),db.query('SELECT anime_id FROM watchlist WHERE profile_id=$1',[p.id])]);const latest=new Map<number,typeof h[number]>();for(const x of h)latest.set(x.animeId,x);
- const excluded=new Set<number>(w.rows.map(x=>Number(x.anime_id)));
- const list=[...latest.values()].filter(x=>x.action==='like'&&!excluded.has(x.animeId)).map(x=>engine.byId.get(x.animeId)).filter((a):a is Anime=>!!a&&(p.nsfwEnabled||!isNsfwAnime(a)));
+ const query=z.object({
+  reroll:z.coerce.number().int().min(0).max(1000).default(0),
+  domain:z.enum(['anime','yomi','play','tabi','oto']).default('anime'),
+  folderId:z.string().uuid().optional()
+ }).safeParse(req.query);
+ if(!query.success)return reply.code(400).send({error:'Invalid pick-tonight query'});
+ const p=getProfile(req);
  const today=new Date().toISOString().slice(0,10);
  const hashStr=(str:string)=>{let n=2166136261;for(let i=0;i<str.length;i++)n=Math.imul(n^str.charCodeAt(i),16777619);return (n>>>0)/4294967295};
- const ranked=list.map(a=>{
-  // Leave-one-out history prevents an anime from inflating its own taste suitability score.
-  const looHistory=list.length>1?h.filter(x=>x.animeId!==a.id):h;
-  const denseSim=engine.visualSimilarity(a.id,looHistory,p.mode==='lapsed');
-  const signals=computeTasteSignals(a,p,looHistory,engine.byId,denseSim);
-  const quality=bayesianQuality(a);
-  const suitability=Math.max(0,Math.min(1,(signals.score+1)/2));
-  const discovery=hashStr(today+p.id+a.id);
-  return {anime:a,signals,quality,discovery,rank:0.50*quality+0.40*suitability+0.10*discovery};
+
+ // If a custom folder or playlist is specified, pick directly from its items.
+ if(query.data.folderId){
+  const folderRes=await db.query('SELECT id,name,domain FROM user_library_folders WHERE id=$1 AND profile_id=$2',[query.data.folderId,p.id]);
+  if(!folderRes.rowCount)return reply.code(404).send({error:'Folder not found'});
+  const folder=folderRes.rows[0];
+  const itemsRes=await db.query('SELECT item_id,title,subtitle,image_url,meta FROM user_library_folder_items WHERE folder_id=$1 ORDER BY position ASC, added_at DESC',[folder.id]);
+  const ranked=itemsRes.rows.map((row:any)=>({
+   item:{id:String(row.item_id),title:String(row.title),subtitle:String(row.subtitle||''),imageUrl:String(row.image_url||''),meta:row.meta||{}},
+   rank:hashStr(`${today}:${p.id}:${folder.id}:${row.item_id}`)
+  })).sort((a,b)=>b.rank-a.rank);
+  const picked=ranked.length?ranked[query.data.reroll%ranked.length]:undefined;
+  if(!picked)return {domain:folder.domain,anime:null,item:null,eligibleCount:0,date:today,reason:`"${folder.name}" chưa có mục nào.`,factors:null};
+  const animeObj=folder.domain==='anime'?engine.byId.get(Number(picked.item.id))??null:null;
+  return {
+   domain:folder.domain,
+   anime:animeObj,
+   item:picked.item,
+   eligibleCount:ranked.length,
+   date:today,
+   reason:`Chọn từ ${folder.domain==='oto'?'Playlist':'Folder'} "${folder.name}" · ${ranked.length} ứng viên`,
+   factors:null
+  };
+ }
+
+ if(query.data.domain==='anime'){
+  const [h,w]=await Promise.all([history(p.id),db.query('SELECT anime_id FROM watchlist WHERE profile_id=$1',[p.id])]);
+  const latest=new Map<number,typeof h[number]>();for(const x of h)latest.set(x.animeId,x);
+  const excluded=new Set<number>(w.rows.map(x=>Number(x.anime_id)));
+  const list=[...latest.values()].filter(x=>x.action==='like'&&!excluded.has(x.animeId)).map(x=>engine.byId.get(x.animeId)).filter((a):a is Anime=>!!a&&(p.nsfwEnabled||!isNsfwAnime(a)));
+  const ranked=list.map(a=>{
+   const looHistory=list.length>1?h.filter(x=>x.animeId!==a.id):h;
+   const denseSim=engine.visualSimilarity(a.id,looHistory,p.mode==='lapsed');
+   const signals=computeTasteSignals(a,p,looHistory,engine.byId,denseSim);
+   const quality=bayesianQuality(a);
+   const suitability=Math.max(0,Math.min(1,(signals.score+1)/2));
+   const discovery=hashStr(today+p.id+a.id);
+   return {anime:a,signals,quality,discovery,rank:0.50*quality+0.40*suitability+0.10*discovery};
+  }).sort((a,b)=>b.rank-a.rank);
+  const selected=ranked.length?ranked[query.data.reroll%ranked.length]:undefined;
+  if(!selected)return {domain:'anime',anime:null,item:null,eligibleCount:0,date:today,reason:'Chưa có anime đã Like và chưa nằm trong Watchlist.',factors:null};
+  const {anime,signals,quality,discovery}=selected;
+  const positive=signals.channels.filter(x=>x.value!==null&&x.value>0).sort((a,b)=>b.weight*(b.value??0)-a.weight*(a.value??0));
+  const label:{[key:string]:string}={genre:'Genre',theme:'Themes / mô típ',visual:'Visual style'};
+  const details=positive.slice(0,2).map(x=>`${label[x.name]} phù hợp (${Math.round((x.value??0)*100)}% tín hiệu, trọng số ${Math.round(x.weight*100)}%)`);
+  const reason=[`Đã Like và chưa thêm vào Watchlist`,...details,`rating ★ ${(anime.score??0).toFixed(2)}/10`, `được chọn từ ${ranked.length} ứng viên`].join(' · ');
+  return {
+   domain:'anime',
+   anime,
+   item:{id:String(anime.id),title:anime.title,subtitle:`★ ${(anime.score??0).toFixed(2)} · ${anime.year??'—'} · ${anime.type}`,imageUrl:anime.imageUrl,meta:{genres:anime.genres.slice(0,4)}},
+   eligibleCount:ranked.length,
+   date:today,
+   reason,
+   factors:{mode:p.mode,weights:signals.modeWeights,channels:signals.channels,quality:Number(quality.toFixed(3)),discovery:Number(discovery.toFixed(3))}
+  };
+ }
+
+ if(query.data.domain==='yomi'){
+  const rows=await db.query('SELECT yomi_id,action,format,title,genres,themes,image_url FROM musubi_yomi_feedback WHERE profile_id=$1 ORDER BY id ASC',[p.id]);
+  const latest=new Map<number,any>();
+  for(const r of rows.rows)latest.set(Number(r.yomi_id),r);
+  const pool=[...latest.values()].filter(r=>r.action==='want');
+  const fallbackPool=pool.length?pool:[...latest.values()].filter(r=>r.action==='read');
+  const ranked=fallbackPool.map(r=>({
+   item:{id:String(r.yomi_id),title:String(r.title),subtitle:`${r.format==='NOVEL'?'Light Novel':'Manga'} · ${(r.genres||[]).slice(0,3).join(', ')}`,imageUrl:String(r.image_url||''),meta:{format:r.format,action:r.action,genres:r.genres||[]}},
+   rank:hashStr(`${today}:${p.id}:yomi:${r.yomi_id}`)+(r.action==='want'?0.25:0)
+  })).sort((a,b)=>b.rank-a.rank);
+  const picked=ranked.length?ranked[query.data.reroll%ranked.length]:undefined;
+  if(!picked)return {domain:'yomi',anime:null,item:null,eligibleCount:0,date:today,reason:'Chưa có Manga/Light Novel nào trong Reading List. Hãy lưu vài bộ ở YomiMatch.',factors:null};
+  return {domain:'yomi',anime:null,item:picked.item,eligibleCount:ranked.length,date:today,reason:`Chọn ngẫu nhiên thông minh từ Reading List (${ranked.length} bộ)`,factors:null};
+ }
+
+ // play, tabi, oto via musubi_domain_feedback
+ const dom=query.data.domain;
+ const rows=await db.query('SELECT item_id,action,title,tags,meta FROM musubi_domain_feedback WHERE profile_id=$1 AND domain=$2 ORDER BY id ASC',[p.id,dom]);
+ const latest=new Map<string,any>();
+ for(const r of rows.rows)latest.set(String(r.item_id),r);
+ const positiveActions=new Set(['want','like','love','play','visit','save','bookmark']);
+ const pool=[...latest.values()].filter(r=>positiveActions.has(String(r.action||'').toLowerCase()));
+ const ids=pool.map(r=>String(r.item_id));
+ const imageById=new Map<string,string>();
+ const extraSubById=new Map<string,string>();
+ if(dom==='play'&&ids.length){
+  const vns=await db.query('SELECT id,image_url,length_label,score FROM visual_novels WHERE id=ANY($1)',[ids]);
+  for(const v of vns.rows){imageById.set(String(v.id),String(v.image_url||''));extraSubById.set(String(v.id),`${v.length_label||'Visual Novel'}${v.score?` · ★ ${Number(v.score).toFixed(1)}`:''}`);}
+ }else if(dom==='oto'&&ids.length){
+  const tracks=await db.query('SELECT id,artist,artwork_url,bpm,camelot_key FROM oto_tracks WHERE id=ANY($1)',[ids]);
+  for(const t of tracks.rows){imageById.set(String(t.id),String(t.artwork_url||''));extraSubById.set(String(t.id),`${t.artist} · ${t.bpm} BPM · ${t.camelot_key}`);}
+ }
+ const ranked=pool.map(r=>{
+  const id=String(r.item_id);
+  const meta=r.meta||{};
+  return {
+   item:{
+    id,
+    title:String(r.title||id),
+    subtitle:extraSubById.get(id)||(meta.artist?`${meta.artist}${meta.bpm?` · ${meta.bpm} BPM`:''}`:(Array.isArray(r.tags)?r.tags.slice(0,3).join(' · '):'')),
+    imageUrl:imageById.get(id)||String(meta.imageUrl||meta.artworkUrl||''),
+    meta:{action:r.action,tags:r.tags||[],...meta}
+   },
+   rank:hashStr(`${today}:${p.id}:${dom}:${id}`)
+  };
  }).sort((a,b)=>b.rank-a.rank);
- const selected=ranked.length?ranked[query.data.reroll%ranked.length]:undefined;
- if(!selected)return {anime:null,eligibleCount:0,date:today,reason:'Chưa có anime đã Like và chưa nằm trong Watchlist.',factors:null};
- const {anime,signals,quality,discovery}=selected;
- const positive=signals.channels.filter(x=>x.value!==null&&x.value>0).sort((a,b)=>b.weight*(b.value??0)-a.weight*(a.value??0));
- const label:{[key:string]:string}={genre:'Genre',theme:'Themes / mô típ',visual:'Visual style'};
- const details=positive.slice(0,2).map(x=>`${label[x.name]} phù hợp (${Math.round((x.value??0)*100)}% tín hiệu, trọng số ${Math.round(x.weight*100)}%)`);
- const reason=[`Đã Like và chưa thêm vào Watchlist`,...details,`rating ★ ${(anime.score??0).toFixed(2)}/10`, `được chọn từ ${ranked.length} ứng viên`].join(' · ');
- return {anime,eligibleCount:ranked.length,date:today,reason,factors:{mode:p.mode,weights:signals.modeWeights,channels:signals.channels,quality:Number(quality.toFixed(3)),discovery:Number(discovery.toFixed(3))}};
+ const picked=ranked.length?ranked[query.data.reroll%ranked.length]:undefined;
+ const emptyLabel=dom==='play'?'Visual Novel':dom==='tabi'?'địa điểm hành hương':'bài nhạc Nhật';
+ if(!picked)return {domain:dom,anime:null,item:null,eligibleCount:0,date:today,reason:`Chưa có ${emptyLabel} đã lưu nào. Hãy thêm từ trang ${dom==='play'?'PlayMatch':dom==='tabi'?'TabiMatch':'OtoMatch'}.`,factors:null};
+ return {domain:dom,anime:null,item:picked.item,eligibleCount:ranked.length,date:today,reason:`Gợi ý tối nay cho ${emptyLabel} · chọn từ ${ranked.length} mục đã lưu`,factors:null};
 });
+
 app.get('/api/library',async(req)=>{const p=getProfile(req);const [h,w]=await Promise.all([history(p.id),db.query('SELECT anime_id FROM watchlist WHERE profile_id=$1',[p.id])]);const latest=new Map<number,typeof h[number]>();for(const x of h){latest.delete(x.animeId);latest.set(x.animeId,x)}const allow=(a?:Anime):a is Anime=>!!a&&(Boolean(p.nsfwEnabled)||!isNsfwAnime(a));const list=(action:Action)=>[...latest.values()].filter(x=>x.action===action).map(x=>engine.byId.get(x.animeId)).filter(allow);
  return {history:h,liked:list('like'),passed:list('pass'),watched:list('watched'),watchlist:w.rows.map(x=>engine.byId.get(x.anime_id)).filter(allow)};
+});
+
+app.get('/api/library/unified',async(req)=>{
+ const p=getProfile(req);
+ const [h,w,yomiRows,domRows,folderRows,folderItemRows]=await Promise.all([
+  history(p.id),
+  db.query('SELECT anime_id FROM watchlist WHERE profile_id=$1',[p.id]),
+  db.query('SELECT yomi_id,action,format,title,genres,themes,image_url,created_at FROM musubi_yomi_feedback WHERE profile_id=$1 ORDER BY id ASC',[p.id]),
+  db.query('SELECT domain,item_id,action,title,tags,meta,created_at FROM musubi_domain_feedback WHERE profile_id=$1 ORDER BY id ASC',[p.id]),
+  db.query('SELECT id,domain,name,category,color,position,created_at FROM user_library_folders WHERE profile_id=$1 ORDER BY position ASC, created_at ASC',[p.id]),
+  db.query('SELECT fi.folder_id,fi.item_id,fi.title,fi.subtitle,fi.image_url,fi.meta,fi.position FROM user_library_folder_items fi JOIN user_library_folders f ON f.id=fi.folder_id WHERE f.profile_id=$1 ORDER BY fi.position ASC, fi.added_at ASC',[p.id]),
+ ]);
+
+ // 1. Anime
+ const latestAnime=new Map<number,typeof h[number]>();
+ for(const x of h){latestAnime.delete(x.animeId);latestAnime.set(x.animeId,x);}
+ const allowAnime=(a?:Anime):a is Anime=>!!a&&(Boolean(p.nsfwEnabled)||!isNsfwAnime(a));
+ const animeByAction=(action:Action)=>[...latestAnime.values()].filter(x=>x.action===action).map(x=>engine.byId.get(x.animeId)).filter(allowAnime);
+
+ // 2. Yomi (Manga / Light Novel)
+ const latestYomi=new Map<number,any>();
+ for(const r of yomiRows.rows){latestYomi.delete(Number(r.yomi_id));latestYomi.set(Number(r.yomi_id),r);}
+ const yomiList=(act:string)=>[...latestYomi.values()].filter(r=>r.action===act).map(r=>({
+  id:String(r.yomi_id),title:String(r.title),format:String(r.format||'MANGA'),genres:r.genres||[],themes:r.themes||[],imageUrl:String(r.image_url||''),action:r.action
+ }));
+
+ // 3. Play, Tabi, Oto
+ const byDom:{play:Map<string,any>;tabi:Map<string,any>;oto:Map<string,any>}={play:new Map(),tabi:new Map(),oto:new Map()};
+ for(const r of domRows.rows){
+  const d=r.domain as 'play'|'tabi'|'oto';
+  if(byDom[d]){byDom[d].delete(String(r.item_id));byDom[d].set(String(r.item_id),r);}
+ }
+ const playIds=[...byDom.play.keys()];
+ const otoIds=[...byDom.oto.keys()];
+ const [vnMetaRes,otoMetaRes]=await Promise.all([
+  playIds.length?db.query('SELECT id,title,image_url,length_label,score,genres FROM visual_novels WHERE id=ANY($1)',[playIds]):Promise.resolve({rows:[]}),
+  otoIds.length?db.query('SELECT id,title,artist,artwork_url,bpm,camelot_key,music_genres FROM oto_tracks WHERE id=ANY($1)',[otoIds]):Promise.resolve({rows:[]}),
+ ]);
+ const vnMap=new Map<string,any>(vnMetaRes.rows.map((x:any)=>[String(x.id),x]));
+ const otoMap=new Map<string,any>(otoMetaRes.rows.map((x:any)=>[String(x.id),x]));
+
+ const mapPlay=(r:any)=>{
+  const id=String(r.item_id);const dbItem=vnMap.get(id);const m=r.meta||{};
+  return {id,title:String(dbItem?.title||r.title||id),subtitle:dbItem?`${dbItem.length_label}${dbItem.score?` · ★ ${Number(dbItem.score).toFixed(1)}`:''}`:(Array.isArray(r.tags)?r.tags.slice(0,3).join(' · '):''),imageUrl:String(dbItem?.image_url||m.imageUrl||''),action:String(r.action),tags:dbItem?.genres||r.tags||[]};
+ };
+ const mapTabi=(r:any)=>{
+  const id=String(r.item_id);const m=r.meta||{};
+  return {id,title:String(r.title||id),subtitle:String(m.region||m.prefecture||(Array.isArray(r.tags)?r.tags.slice(0,3).join(' · '):'Seichi Junrei')),imageUrl:String(m.imageUrl||''),action:String(r.action),tags:r.tags||[]};
+ };
+ const mapOto=(r:any)=>{
+  const id=String(r.item_id);const dbItem=otoMap.get(id);const m=r.meta||{};
+  return {id,title:String(dbItem?.title||r.title||id),subtitle:dbItem?`${dbItem.artist} · ${dbItem.bpm} BPM · ${dbItem.camelot_key}`:String(m.artist||'Japanese Music'),imageUrl:String(dbItem?.artwork_url||m.artworkUrl||m.imageUrl||''),action:String(r.action),tags:dbItem?.music_genres||r.tags||[]};
+ };
+
+ const itemsByFolder=new Map<string,any[]>();
+ for(const fi of folderItemRows.rows){
+  const fid=String(fi.folder_id);
+  const arr=itemsByFolder.get(fid)??[];
+  arr.push({itemId:String(fi.item_id),title:String(fi.title),subtitle:String(fi.subtitle||''),imageUrl:String(fi.image_url||''),meta:fi.meta||{},position:Number(fi.position||0)});
+  itemsByFolder.set(fid,arr);
+ }
+ const folders=folderRows.rows.map((f:any)=>({
+  id:String(f.id),domain:String(f.domain),name:String(f.name),category:String(f.category||''),color:String(f.color||'#d94c3a'),position:Number(f.position||0),
+  items:itemsByFolder.get(String(f.id))??[]
+ }));
+
+ return {
+  anime:{liked:animeByAction('like'),watched:animeByAction('watched'),passed:animeByAction('pass'),watchlist:w.rows.map(x=>engine.byId.get(x.anime_id)).filter(allowAnime)},
+  yomi:{want:yomiList('want'),read:yomiList('read'),pass:yomiList('pass')},
+  play:{saved:[...byDom.play.values()].filter(r=>r.action!=='pass').map(mapPlay),pass:[...byDom.play.values()].filter(r=>r.action==='pass').map(mapPlay)},
+  tabi:{saved:[...byDom.tabi.values()].filter(r=>r.action!=='pass').map(mapTabi),pass:[...byDom.tabi.values()].filter(r=>r.action==='pass').map(mapTabi)},
+  oto:{liked:[...byDom.oto.values()].filter(r=>r.action!=='pass').map(mapOto),pass:[...byDom.oto.values()].filter(r=>r.action==='pass').map(mapOto)},
+  folders
+ };
+});
+
+app.post('/api/library/folders',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const body=z.object({
+   domain:z.enum(['anime','yomi','play','tabi','oto']),
+   name:z.string().trim().min(1).max(80),
+   category:z.string().trim().max(40).default(''),
+   color:z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#d94c3a')
+  }).parse(req.body||{});
+  const countRes=await db.query('SELECT COALESCE(MAX(position),-1)+1 AS next_pos FROM user_library_folders WHERE profile_id=$1 AND domain=$2',[p.id,body.domain]);
+  const id=randomUUID();
+  const pos=Number(countRes.rows[0]?.next_pos??0);
+  await db.query('INSERT INTO user_library_folders(id,profile_id,domain,name,category,color,position) VALUES ($1,$2,$3,$4,$5,$6,$7)',[id,p.id,body.domain,body.name,body.category,body.color,pos]);
+  return reply.code(201).send({folder:{id,domain:body.domain,name:body.name,category:body.category,color:body.color,position:pos,items:[]}});
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.put('/api/library/folders/:id',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const folderId=z.string().uuid().parse((req.params as any).id);
+  const body=z.object({
+   name:z.string().trim().min(1).max(80).optional(),
+   category:z.string().trim().max(40).optional(),
+   color:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+   position:z.number().int().min(0).max(10000).optional()
+  }).parse(req.body||{});
+  const existing=await db.query('SELECT id,name,category,color,position FROM user_library_folders WHERE id=$1 AND profile_id=$2',[folderId,p.id]);
+  if(!existing.rowCount)return reply.code(404).send({error:'Folder not found'});
+  const cur=existing.rows[0];
+  await db.query('UPDATE user_library_folders SET name=$1,category=$2,color=$3,position=$4 WHERE id=$5 AND profile_id=$6',[
+   body.name??cur.name,body.category??cur.category,body.color??cur.color,body.position??cur.position,folderId,p.id
+  ]);
+  return {ok:true};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.delete('/api/library/folders/:id',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const folderId=z.string().uuid().parse((req.params as any).id);
+  await db.query('DELETE FROM user_library_folders WHERE id=$1 AND profile_id=$2',[folderId,p.id]);
+  return {ok:true};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.post('/api/library/folders/:id/items',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const folderId=z.string().uuid().parse((req.params as any).id);
+  const owned=await db.query('SELECT id FROM user_library_folders WHERE id=$1 AND profile_id=$2',[folderId,p.id]);
+  if(!owned.rowCount)return reply.code(404).send({error:'Folder not found'});
+  const body=z.object({
+   itemId:z.string().min(1).max(120),
+   title:z.string().trim().min(1).max(240),
+   subtitle:z.string().max(240).default(''),
+   imageUrl:z.string().max(500).default(''),
+   meta:z.record(z.string(),z.any()).default({})
+  }).parse(req.body||{});
+  const posRes=await db.query('SELECT COALESCE(MAX(position),-1)+1 AS next_pos FROM user_library_folder_items WHERE folder_id=$1',[folderId]);
+  const pos=Number(posRes.rows[0]?.next_pos??0);
+  await db.query('INSERT INTO user_library_folder_items(folder_id,item_id,title,subtitle,image_url,meta,position) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7) ON CONFLICT(folder_id,item_id) DO UPDATE SET title=excluded.title,subtitle=excluded.subtitle,image_url=excluded.image_url,meta=excluded.meta',[
+   folderId,body.itemId,body.title,body.subtitle,body.imageUrl,JSON.stringify(body.meta),pos
+  ]);
+  return {ok:true};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.delete('/api/library/folders/:id/items/:itemId',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const folderId=z.string().uuid().parse((req.params as any).id);
+  const itemId=decodeURIComponent(String((req.params as any).itemId||''));
+  const owned=await db.query('SELECT id FROM user_library_folders WHERE id=$1 AND profile_id=$2',[folderId,p.id]);
+  if(!owned.rowCount)return reply.code(404).send({error:'Folder not found'});
+  await db.query('DELETE FROM user_library_folder_items WHERE folder_id=$1 AND item_id=$2',[folderId,itemId]);
+  return {ok:true};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.put('/api/library/folders/:id/reorder',async(req,reply)=>{
+ try{
+  const p=getProfile(req);
+  const folderId=z.string().uuid().parse((req.params as any).id);
+  const owned=await db.query('SELECT id FROM user_library_folders WHERE id=$1 AND profile_id=$2',[folderId,p.id]);
+  if(!owned.rowCount)return reply.code(404).send({error:'Folder not found'});
+  const body=z.object({itemIds:z.array(z.string().min(1).max(120)).max(500)}).parse(req.body||{});
+  const client=await db.connect();
+  try{
+   await client.query('BEGIN');
+   for(let i=0;i<body.itemIds.length;i++){
+    await client.query('UPDATE user_library_folder_items SET position=$1 WHERE folder_id=$2 AND item_id=$3',[i,folderId,body.itemIds[i]]);
+   }
+   await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+  return {ok:true};
+ }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/library/:id/transition',async(req,reply)=>{
  const id=Number((req.params as any).id),p=getProfile(req);if(!engine.byId.has(id))return reply.code(404).send({error:'Anime not found'});
