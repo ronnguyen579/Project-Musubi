@@ -1,1 +1,15 @@
-{ "provider": "node" }
+{
+  "$schema": "https://schema.railpack.com",
+  "steps": {
+    "install": {
+      "commands": ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --include=dev"]
+    },
+    "build": {
+      "inputs": [{ "step": "install" }],
+      "commands": ["npm run build -w @animatch/engine"]
+    }
+  },
+  "deploy": {
+    "startCommand": "npm run start -w @animatch/api"
+  }
+}
