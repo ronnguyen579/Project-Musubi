@@ -2111,6 +2111,16 @@ p {
   gap: 8px;
 }
 
+.manga-drag-handle {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.manga-bubble.is-dragging .manga-drag-handle {
+  cursor: grabbing;
+}
+
 .manga-badges {
   display: flex;
   align-items: center;

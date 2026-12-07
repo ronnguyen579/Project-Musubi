@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, Hand, Lock, Sparkles, Unlock, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, GripHorizontal, Hand, Lock, Sparkles, Unlock, X } from 'lucide-react';
 
 export type TourAppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
 
@@ -511,6 +511,8 @@ export function TutorialWalkthrough({
   const [stepIdx, setStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
   const [actionAck, setActionAck] = useState(false);
+  const [dragPos, setDragPos] = useState<{ top: number; left: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [bubbleStyle, setBubbleStyle] = useState<{ top: number; left: number; placement: Placement; arrowOffset: number }>({
     top: 120,
     left: 24,
@@ -568,29 +570,30 @@ export function TutorialWalkthrough({
     }, 520);
   }, [actionAck, clearAutoTimer, onCloseReplay, onComplete, replayMode, steps.length]);
 
-  // Reset ack & prepare sub-tab inside the SAME app when step changes
+  // Reset ack, manual drag offset, & prepare sub-tab inside the SAME app when step changes
   useEffect(() => {
     clearAutoTimer();
     setActionAck(false);
+    setDragPos(null);
     startLikedCountRef.current = likedCount;
     if (current.ensureSubTab && activeSubTab !== current.ensureSubTab) {
       onPrepareSubTab?.(tourApp, current.ensureSubTab);
     }
   }, [stepIdx, current.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Scroll highlighted element into view once per step
+  // Scroll highlighted page element into view once per step (never scroll for fixed chrome in topbar/sidebar)
   useEffect(() => {
     const t = window.setTimeout(() => {
       const el = document.querySelector<HTMLElement>(current.selector);
-      if (el) {
+      if (el && !el.closest('.topbar, .sidebar')) {
         const r = el.getBoundingClientRect();
         if (r.top < 72 || r.bottom > window.innerHeight - 40) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+          el.scrollIntoView({ behavior: 'smooth', block: current.preferredSide === 'top' ? 'end' : 'center', inline: 'nearest' });
         }
       }
     }, 120);
     return () => window.clearTimeout(t);
-  }, [current.selector, stepIdx]);
+  }, [current.preferredSide, current.selector, stepIdx]);
 
   // Detect live Like action for the mandatory first-like step
   useEffect(() => {
@@ -659,14 +662,27 @@ export function TutorialWalkthrough({
       return;
     }
 
-    // Clamp very tall spotlight containers to visible viewport band
-    const topC = Math.max(58, r.top);
-    const maxH = current.clampTall ? Math.min(r.height, Math.max(220, vh - topC - 90)) : Math.min(r.height, vh - topC - 16);
+    // Do not push topbar/sidebar targets below y=58! Only clamp scrolling page content below sticky topbar.
+    const inChrome = Boolean(el.closest('.topbar, .sidebar'));
+    const topC = inChrome ? Math.max(4, r.top) : Math.max(58, r.top);
+    let maxH = inChrome ? Math.min(r.height, vh - topC - 8) : Math.min(r.height, vh - topC - 16);
+
+    // If a tall block would otherwise leave zero space for the bubble without overlapping, cap spotlight height cleanly
+    if (!inChrome && current.clampTall) {
+      const roomBelow = vh - bubbleH - topC - gap - pad;
+      const roomAbove = r.top - bubbleH - gap - pad;
+      if (roomBelow >= 180) {
+        maxH = Math.min(r.height, roomBelow);
+      } else if (roomAbove < 0) {
+        maxH = Math.min(r.height, Math.max(190, vh - topC - 90));
+      }
+    }
+
     const clampedRect = new DOMRect(
       Math.max(4, r.left),
       topC,
       Math.min(r.width, vw - Math.max(4, r.left) - 8),
-      Math.max(36, maxH)
+      Math.max(32, maxH)
     );
 
     setTargetRect(clampedRect);
@@ -675,51 +691,60 @@ export function TutorialWalkthrough({
     const cx = clampedRect.left + clampedRect.width / 2;
     const cy = clampedRect.top + clampedRect.height / 2;
 
-    let placement: Placement = current.preferredSide;
-    if (placement === 'right' && clampedRect.right + gap + bubbleW > vw - pad) {
-      placement = clampedRect.left - gap - bubbleW >= pad
-        ? 'left'
-        : clampedRect.bottom + gap + bubbleH <= vh - pad
-        ? 'bottom'
-        : 'top';
-    }
-    if (placement === 'left' && clampedRect.left - gap - bubbleW < pad) {
-      placement = clampedRect.right + gap + bubbleW <= vw - pad
-        ? 'right'
-        : clampedRect.bottom + gap + bubbleH <= vh - pad
-        ? 'bottom'
-        : 'top';
-    }
-    if (placement === 'bottom' && clampedRect.bottom + gap + bubbleH > vh - pad) {
-      placement = clampedRect.top - gap - bubbleH >= pad ? 'top' : 'center';
-    }
-    if (placement === 'top' && clampedRect.top - gap - bubbleH < pad) {
-      placement = clampedRect.bottom + gap + bubbleH <= vh - pad ? 'bottom' : 'center';
+    const sideOrder: Array<Exclude<Placement, 'center'>> = [
+      current.preferredSide,
+      ...(['right', 'left', 'bottom', 'top'] as Array<Exclude<Placement, 'center'>>).filter((s) => s !== current.preferredSide),
+    ];
+
+    const fitsSide = (side: Exclude<Placement, 'center'>) => {
+      if (side === 'right') return clampedRect.right + gap + bubbleW <= vw - pad;
+      if (side === 'left') return clampedRect.left - gap - bubbleW >= pad;
+      if (side === 'bottom') return clampedRect.bottom + gap + bubbleH <= vh - pad;
+      return clampedRect.top - gap - bubbleH >= pad;
+    };
+
+    const computePos = (side: Exclude<Placement, 'center'>) => {
+      if (side === 'right') {
+        const left = clamp(clampedRect.right + gap, pad, vw - bubbleW - pad);
+        const top = clamp(cy - bubbleH / 2, pad, vh - bubbleH - pad);
+        return { top, left, arrowOffset: clamp(cy - top, 28, bubbleH - 36) };
+      }
+      if (side === 'left') {
+        const left = clamp(clampedRect.left - gap - bubbleW, pad, vw - bubbleW - pad);
+        const top = clamp(cy - bubbleH / 2, pad, vh - bubbleH - pad);
+        return { top, left, arrowOffset: clamp(cy - top, 28, bubbleH - 36) };
+      }
+      if (side === 'bottom') {
+        const top = clamp(clampedRect.bottom + gap, pad, vh - bubbleH - pad);
+        const left = clamp(cx - bubbleW / 2, pad, vw - bubbleW - pad);
+        return { top, left, arrowOffset: clamp(cx - left, 28, bubbleW - 36) };
+      }
+      const top = clamp(clampedRect.top - gap - bubbleH, pad, vh - bubbleH - pad);
+      const left = clamp(cx - bubbleW / 2, pad, vw - bubbleW - pad);
+      return { top, left, arrowOffset: clamp(cx - left, 28, bubbleW - 36) };
+    };
+
+    let placement: Placement | null = sideOrder.find(fitsSide) ?? null;
+
+    // Fallback if target is huge: pick the side with MINIMUM overlap with clampedRect (never dead-center!)
+    if (!placement) {
+      let bestSide: Exclude<Placement, 'center'> = current.preferredSide;
+      let bestOverlap = Infinity;
+      for (const s of sideOrder) {
+        const p = computePos(s);
+        const ox = Math.max(0, Math.min(p.left + bubbleW, clampedRect.right) - Math.max(p.left, clampedRect.left));
+        const oy = Math.max(0, Math.min(p.top + bubbleH, clampedRect.bottom) - Math.max(p.top, clampedRect.top));
+        const area = ox * oy;
+        if (area < bestOverlap) {
+          bestOverlap = area;
+          bestSide = s;
+        }
+      }
+      placement = bestSide;
     }
 
-    let top = Math.round((vh - bubbleH) / 2);
-    let left = Math.round((vw - bubbleW) / 2);
-    let arrowOffset = 48;
-
-    if (placement === 'right') {
-      left = clamp(clampedRect.right + gap, pad, vw - bubbleW - pad);
-      top = clamp(cy - bubbleH / 2, pad, vh - bubbleH - pad);
-      arrowOffset = clamp(cy - top, 28, bubbleH - 36);
-    } else if (placement === 'left') {
-      left = clamp(clampedRect.left - gap - bubbleW, pad, vw - bubbleW - pad);
-      top = clamp(cy - bubbleH / 2, pad, vh - bubbleH - pad);
-      arrowOffset = clamp(cy - top, 28, bubbleH - 36);
-    } else if (placement === 'bottom') {
-      top = clamp(clampedRect.bottom + gap, pad, vh - bubbleH - pad);
-      left = clamp(cx - bubbleW / 2, pad, vw - bubbleW - pad);
-      arrowOffset = clamp(cx - left, 28, bubbleW - 36);
-    } else if (placement === 'top') {
-      top = clamp(clampedRect.top - gap - bubbleH, pad, vh - bubbleH - pad);
-      left = clamp(cx - bubbleW / 2, pad, vw - bubbleW - pad);
-      arrowOffset = clamp(cx - left, 28, bubbleW - 36);
-    }
-
-    setBubbleStyle({ top: Math.round(top), left: Math.round(left), placement, arrowOffset: Math.round(arrowOffset) });
+    const pos = computePos(placement);
+    setBubbleStyle({ top: Math.round(pos.top), left: Math.round(pos.left), placement, arrowOffset: Math.round(pos.arrowOffset) });
   }, [current]);
 
   useLayoutEffect(() => {
@@ -735,6 +760,34 @@ export function TutorialWalkthrough({
       window.removeEventListener('scroll', measure, true);
     };
   }, [measure]);
+
+  const startDragBubble = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if ((e.target as HTMLElement).closest('button, a, input, select')) return;
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const baseLeft = dragPos?.left ?? bubbleStyle.left;
+      const baseTop = dragPos?.top ?? bubbleStyle.top;
+      const bw = bubbleRef.current?.offsetWidth || 400;
+      const bh = bubbleRef.current?.offsetHeight || 310;
+      setIsDragging(true);
+
+      const onMove = (ev: PointerEvent) => {
+        const nextLeft = Math.max(8, Math.min(window.innerWidth - bw - 8, baseLeft + (ev.clientX - startX)));
+        const nextTop = Math.max(8, Math.min(window.innerHeight - bh - 8, baseTop + (ev.clientY - startY)));
+        setDragPos({ top: Math.round(nextTop), left: Math.round(nextLeft) });
+      };
+      const onUp = () => {
+        setIsDragging(false);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [bubbleStyle.left, bubbleStyle.top, dragPos]
+  );
 
   // Determine whether Next button should wait for user action
   const mustWaitForLike = current.waitMode === 'like-anime' && isFirstTimeMandatory && !hasLikedAnime;
@@ -776,14 +829,14 @@ export function TutorialWalkthrough({
         <div className="manga-tour-dim-full" />
       )}
 
-      {/* Manga Speech Bubble pointing directly at the highlighted element */}
+      {/* Manga Speech Bubble pointing directly at the highlighted element (draggable!) */}
       <motion.div
         ref={bubbleRef}
         key={`${tourApp}-${current.id}`}
-        className={`manga-bubble placement-${bubbleStyle.placement}`}
+        className={`manga-bubble placement-${dragPos ? 'center' : bubbleStyle.placement} ${isDragging ? 'is-dragging' : ''}`}
         style={{
-          top: bubbleStyle.top,
-          left: bubbleStyle.left,
+          top: dragPos ? dragPos.top : bubbleStyle.top,
+          left: dragPos ? dragPos.left : bubbleStyle.left,
           ['--tail-offset' as string]: `${bubbleStyle.arrowOffset}px`,
         }}
         initial={{ opacity: 0, scale: 0.94, y: 6 }}
@@ -794,8 +847,13 @@ export function TutorialWalkthrough({
           {current.sfx}
         </div>
 
-        <div className="manga-bubble-head">
+        <div
+          className="manga-bubble-head manga-drag-handle"
+          onPointerDown={startDragBubble}
+          title="Kéo để di chuyển khung hướng dẫn"
+        >
           <span className={'manga-phase-pill ' + (current.isAdvanced ? 'adv' : 'basic')}>
+            <GripHorizontal size={12} strokeWidth={2} />
             <Sparkles size={11} strokeWidth={2} />
             {APP_TOUR_LABEL[tourApp].toUpperCase()} · {current.isAdvanced ? 'NÂNG CAO' : 'CƠ BẢN'} · {stepIdx + 1}/{steps.length}
           </span>
