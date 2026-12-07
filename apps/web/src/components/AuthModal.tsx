@@ -9,6 +9,7 @@ export type AccountInfo = {
   avatarUrl?: string;
   bio?: string;
   bannerColor?: string;
+  theme?: string;
   hasPassword?: boolean;
 };
 

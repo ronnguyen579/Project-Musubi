@@ -46,6 +46,176 @@
   color-scheme: dark;
 }
 
+/* Studio Light Theme */
+:root[data-theme='light'] {
+  --bg-canvas: #f6f4ee;
+  --bg-surface: #ffffff;
+  --bg-elevated: #efece4;
+  --bg-hover: #e7e3d9;
+  --bg-scrim: rgba(246, 244, 238, 0.92);
+
+  --border-hairline: rgba(20, 20, 24, 0.14);
+  --border-subtle: rgba(20, 20, 24, 0.09);
+  --border-strong: rgba(20, 20, 24, 0.3);
+
+  --ink-primary: #141418;
+  --ink-secondary: #52504c;
+  --ink-muted: #7b7872;
+
+  --accent: #c83e2b;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(200, 62, 43, 0.1);
+  --accent-border: rgba(200, 62, 43, 0.42);
+
+  --sem-positive: #1f7a4c;
+  --sem-negative: #b83227;
+  --sem-warm: #a8741a;
+  --sem-nsfw: #b83246;
+  color-scheme: light;
+}
+
+/* Bauhaus Construct (1919 Primary Geometry) */
+:root[data-theme='bauhaus'] {
+  --bg-canvas: #f4efe2;
+  --bg-surface: #ffffff;
+  --bg-elevated: #faf6eb;
+  --bg-hover: #f4b40026;
+  --bg-scrim: rgba(244, 239, 226, 0.94);
+
+  --border-hairline: #141414;
+  --border-subtle: rgba(20, 20, 20, 0.28);
+  --border-strong: #141414;
+
+  --ink-primary: #141414;
+  --ink-secondary: #333333;
+  --ink-muted: #5c5a54;
+
+  --accent: #d62828;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(29, 78, 216, 0.12);
+  --accent-border: #141414;
+
+  --sem-positive: #1d4ed8;
+  --sem-negative: #d62828;
+  --sem-warm: #d99b00;
+  --sem-nsfw: #d62828;
+  color-scheme: light;
+}
+
+/* Kyoto Washi (Warm Handmade Paper & Shu-iro) */
+:root[data-theme='washi'] {
+  --bg-canvas: #efe7d6;
+  --bg-surface: #f7f1e3;
+  --bg-elevated: #e6dcc7;
+  --bg-hover: #ddd1b8;
+  --bg-scrim: rgba(239, 231, 214, 0.94);
+
+  --border-hairline: rgba(35, 31, 27, 0.16);
+  --border-subtle: rgba(35, 31, 27, 0.1);
+  --border-strong: rgba(35, 31, 27, 0.34);
+
+  --ink-primary: #231f1b;
+  --ink-secondary: #5c5347;
+  --ink-muted: #84796a;
+
+  --accent: #b83227;
+  --accent-ink: #fbf8f1;
+  --accent-soft: rgba(184, 50, 39, 0.1);
+  --accent-border: rgba(184, 50, 39, 0.45);
+
+  --sem-positive: #2e6b4f;
+  --sem-negative: #b83227;
+  --sem-warm: #9a6d20;
+  --sem-nsfw: #9c2432;
+  color-scheme: light;
+}
+
+/* Matcha Dusk (Deep Botanical Dark) */
+:root[data-theme='matcha'] {
+  --bg-canvas: #0e1511;
+  --bg-surface: #141e18;
+  --bg-elevated: #1b2820;
+  --bg-hover: #223228;
+  --bg-scrim: rgba(14, 21, 17, 0.92);
+
+  --border-hairline: rgba(238, 242, 230, 0.12);
+  --border-subtle: rgba(238, 242, 230, 0.07);
+  --border-strong: rgba(238, 242, 230, 0.26);
+
+  --ink-primary: #eef2e6;
+  --ink-secondary: #a8b5a2;
+  --ink-muted: #6f7d6a;
+
+  --accent: #84b86c;
+  --accent-ink: #0e1511;
+  --accent-soft: rgba(132, 184, 108, 0.13);
+  --accent-border: rgba(132, 184, 108, 0.46);
+
+  --sem-positive: #84b86c;
+  --sem-negative: #d96b6b;
+  --sem-warm: #d4a359;
+  --sem-nsfw: #c9576a;
+  color-scheme: dark;
+}
+
+/* Bauhaus Architectural Signature Overrides */
+:root[data-theme='bauhaus'] .sidebar {
+  border-right: 2px solid #141414;
+  background: #faf6eb;
+}
+:root[data-theme='bauhaus'] .topbar {
+  border-bottom: 2px solid #141414;
+  background: #ffffff;
+}
+:root[data-theme='bauhaus'] .brand-mark {
+  background: #d62828;
+  color: #ffffff;
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 #141414;
+}
+:root[data-theme='bauhaus'] .nav-indicator {
+  width: 4px;
+  background: #1d4ed8;
+}
+:root[data-theme='bauhaus'] .nav-indicator-musubi {
+  width: 4px;
+  background: #d62828;
+}
+:root[data-theme='bauhaus'] .app-switch-btn.active {
+  background: #f4b400;
+  color: #141414;
+  border: 2px solid #141414;
+}
+:root[data-theme='bauhaus'] button.primary {
+  background: #d62828;
+  color: #ffffff;
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 #141414;
+}
+:root[data-theme='bauhaus'] button.primary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #141414;
+}
+:root[data-theme='bauhaus'] .lib-poster-media,
+:root[data-theme='bauhaus'] .account-profile-card,
+:root[data-theme='bauhaus'] .tonight-pick-card,
+:root[data-theme='bauhaus'] .lib-folders-panel,
+:root[data-theme='bauhaus'] .auth-modal {
+  border: 2px solid #141414;
+  box-shadow: 4px 4px 0 #141414;
+}
+:root[data-theme='bauhaus'] .tonight-pick-card {
+  background: linear-gradient(135deg, rgba(244, 180, 0, 0.22), #ffffff 62%);
+}
+:root[data-theme='bauhaus'] .unified-dtab.active {
+  background: #1d4ed8;
+  color: #ffffff;
+  border: 2px solid #141414;
+}
+:root[data-theme='bauhaus'] .unified-dtab.active b {
+  color: #f4b400;
+}
+
 *,
 *::before,
 *::after {
@@ -495,8 +665,8 @@ p {
 .app-brand-play .brand-mark,
 .app-brand-tabi .brand-mark,
 .app-brand-account .brand-mark {
-  border-color: rgba(217, 76, 58, 0.55);
-  color: #f3ede2;
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
 }
 
 .app-switch-btn.is-locked {
@@ -599,7 +769,7 @@ p {
 .auth-modal {
   width: 100%;
   max-width: 420px;
-  background: #101014;
+  background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   padding: 24px;
   display: grid;
@@ -869,7 +1039,7 @@ p {
   place-items: center;
   font-family: var(--font-display);
   font-size: 24px;
-  background: #141418;
+  background: var(--bg-elevated);
 }
 
 .account-bio-preview {
@@ -959,7 +1129,7 @@ p {
 
 .tonight-pick-card {
   border: 1px solid var(--border-subtle);
-  background: linear-gradient(135deg, rgba(217, 76, 58, 0.08), rgba(16, 16, 20, 0.95) 60%);
+  background: linear-gradient(135deg, var(--accent-soft), var(--bg-surface) 60%);
   padding: 18px 20px;
   display: grid;
   gap: 14px;
@@ -1409,7 +1579,7 @@ p {
   aspect-ratio: 2 / 3;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
-  background: #121216;
+  background: var(--bg-elevated);
 }
 
 .lib-poster-media.is-square {
@@ -1696,6 +1866,374 @@ p {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+}
+
+/* Topbar Tutorial Replay Button & Theme Switcher */
+.topbar-tour-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px !important;
+  font-size: 11px !important;
+}
+
+.topbar-theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.topbar-theme-picker select {
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  outline: none;
+  cursor: pointer;
+}
+
+.topbar-theme-picker option {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+/* Avatar File Upload & Theme Cards in Account Preferences */
+.avatar-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.theme-selector-section {
+  display: grid;
+  gap: 10px;
+}
+
+.theme-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.theme-card {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  padding: 11px 12px;
+  text-align: left;
+  display: grid;
+  gap: 4px;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.theme-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.theme-card.active {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.theme-swatches {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.theme-swatches span {
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.theme-card strong {
+  font-size: 12px;
+  color: var(--ink-primary);
+}
+
+.theme-card small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* Manga Speech-Bubble Spotlight Tutorial */
+.manga-tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: auto;
+}
+
+.manga-dim-fallback {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 6, 10, 0.74);
+}
+
+.manga-spotlight {
+  position: fixed;
+  pointer-events: none;
+  border: 2.5px solid #d94c3a;
+  box-shadow: 0 0 0 9999px rgba(6, 6, 10, 0.72), 0 0 0 6px rgba(217, 76, 58, 0.25);
+  z-index: 121;
+}
+
+.manga-bubble {
+  position: fixed;
+  z-index: 122;
+  width: min(390px, calc(100vw - 24px));
+  background:
+    radial-gradient(rgba(20, 20, 24, 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
+    #faf8f2;
+  color: #141418;
+  border: 2.5px solid #141418;
+  box-shadow: 7px 7px 0 #141418;
+  padding: 18px 20px;
+  display: grid;
+  gap: 11px;
+}
+
+/* Manga Speech Bubble Pointed Tail */
+.manga-bubble::before,
+.manga-bubble::after {
+  content: '';
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.manga-bubble.placement-right::before {
+  left: -15px;
+  top: var(--tail-offset, 48px);
+  transform: translateY(-50%);
+  border-width: 11px 15px 11px 0;
+  border-color: transparent #141418 transparent transparent;
+}
+.manga-bubble.placement-right::after {
+  left: -11px;
+  top: var(--tail-offset, 48px);
+  transform: translateY(-50%);
+  border-width: 9px 12px 9px 0;
+  border-color: transparent #faf8f2 transparent transparent;
+}
+
+.manga-bubble.placement-left::before {
+  right: -15px;
+  top: var(--tail-offset, 48px);
+  transform: translateY(-50%);
+  border-width: 11px 0 11px 15px;
+  border-color: transparent transparent transparent #141418;
+}
+.manga-bubble.placement-left::after {
+  right: -11px;
+  top: var(--tail-offset, 48px);
+  transform: translateY(-50%);
+  border-width: 9px 0 9px 12px;
+  border-color: transparent transparent transparent #faf8f2;
+}
+
+.manga-bubble.placement-bottom::before {
+  top: -15px;
+  left: var(--tail-offset, 48px);
+  transform: translateX(-50%);
+  border-width: 0 11px 15px 11px;
+  border-color: transparent transparent #141418 transparent;
+}
+.manga-bubble.placement-bottom::after {
+  top: -11px;
+  left: var(--tail-offset, 48px);
+  transform: translateX(-50%);
+  border-width: 0 9px 12px 9px;
+  border-color: transparent transparent #faf8f2 transparent;
+}
+
+.manga-bubble.placement-top::before {
+  bottom: -15px;
+  left: var(--tail-offset, 48px);
+  transform: translateX(-50%);
+  border-width: 15px 11px 0 11px;
+  border-color: #141418 transparent transparent transparent;
+}
+.manga-bubble.placement-top::after {
+  bottom: -11px;
+  left: var(--tail-offset, 48px);
+  transform: translateX(-50%);
+  border-width: 12px 9px 0 9px;
+  border-color: #faf8f2 transparent transparent transparent;
+}
+
+.manga-bubble.placement-center::before,
+.manga-bubble.placement-center::after {
+  display: none;
+}
+
+.manga-bubble-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.manga-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.manga-sfx {
+  font-family: var(--font-jp);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 2px 7px;
+  background: #d94c3a;
+  color: #ffffff;
+  border: 1.5px solid #141418;
+  transform: rotate(-3deg);
+}
+
+.manga-step-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #44423d;
+}
+
+.manga-close {
+  border: 1.5px solid #141418;
+  background: #ffffff;
+  color: #141418;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+
+.manga-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #141418;
+}
+
+.manga-content {
+  display: grid;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #2c2a27;
+}
+
+.manga-content p {
+  margin: 0;
+}
+
+.manga-note,
+.manga-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1.5px solid #141418;
+  background: #fff3cd;
+  font-size: 12px;
+  font-weight: 500;
+  color: #141418;
+}
+
+.manga-status.ok {
+  background: #d8f5e3;
+}
+
+.manga-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.manga-keys span {
+  padding: 6px 8px;
+  border: 1.5px solid #141418;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.manga-keys b {
+  font-family: var(--font-mono);
+  color: #d94c3a;
+  margin-right: 4px;
+}
+
+.manga-pips {
+  display: flex;
+  gap: 5px;
+}
+
+.manga-pip {
+  flex: 1;
+  height: 4px;
+  background: rgba(20, 20, 24, 0.16);
+}
+
+.manga-pip.done {
+  background: rgba(217, 76, 58, 0.55);
+}
+
+.manga-pip.active {
+  background: #141418;
+}
+
+.manga-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px dashed rgba(20, 20, 24, 0.25);
+}
+
+.manga-actions-right {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.manga-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1.5px solid #141418;
+}
+
+.manga-btn.ghost {
+  background: #ffffff;
+  color: #141418;
+}
+
+.manga-btn.solid {
+  background: #141418;
+  color: #faf8f2;
+  box-shadow: 3px 3px 0 #d94c3a;
+}
+
+.manga-btn.solid:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #d94c3a;
 }
 
 @media (max-width: 900px) {

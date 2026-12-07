@@ -214,6 +214,7 @@ CREATE TABLE IF NOT EXISTS user_accounts (
  avatar_url TEXT NOT NULL DEFAULT '',
  bio TEXT NOT NULL DEFAULT '',
  banner_color TEXT NOT NULL DEFAULT '#d94c3a',
+ theme TEXT NOT NULL DEFAULT 'dark',
  profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

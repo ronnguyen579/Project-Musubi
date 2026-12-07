@@ -34,6 +34,9 @@ import {
   Layers,
   Eye,
   LogIn,
+  HelpCircle,
+  Palette,
+  Upload,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -61,7 +64,7 @@ import { PlayMatchExperience, type PlaySubTab } from './components/PlayMatchExpe
 import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
-import { TutorialWalkthrough } from './components/TutorialWalkthrough';
+import { TutorialWalkthrough, type TutorialStepId } from './components/TutorialWalkthrough';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -111,6 +114,51 @@ type Tab = 'discover' | 'swipe' | 'benchmark';
 type AccountSubTab = 'library' | 'preferences';
 type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
 type BrandId = AppId | 'musubi';
+type ThemeId = 'dark' | 'light' | 'bauhaus' | 'washi' | 'matcha';
+
+const THEME_OPTIONS: Array<{ id: ThemeId; label: string; desc: string; swatches: [string, string, string] }> = [
+  { id: 'dark', label: 'Midnight Dark', desc: 'Sơn mài tối · mặc định', swatches: ['#0a0a0c', '#f4f2ec', '#d94c3a'] },
+  { id: 'light', label: 'Studio Light', desc: 'Giấy sáng tối giản ban ngày', swatches: ['#f6f4ee', '#141418', '#c83e2b'] },
+  { id: 'bauhaus', label: 'Bauhaus', desc: 'Hình học 1919 · Đỏ Vàng Xanh', swatches: ['#f4efe2', '#141414', '#d62828'] },
+  { id: 'washi', label: 'Kyoto Washi', desc: 'Giấy dó ấm & đỏ son cổ điển', swatches: ['#efe7d6', '#231f1b', '#b83227'] },
+  { id: 'matcha', label: 'Matcha Dusk', desc: 'Rêu tối thư giãn mắt', swatches: ['#0f1612', '#eef2e6', '#84b86c'] },
+];
+
+async function compressAvatarFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp hình ảnh (PNG, JPG, WebP, GIF).');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Ảnh quá lớn (tối đa 10 MB trước khi nén).');
+  }
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Không đọc được tệp ảnh từ máy.'));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Tệp ảnh không hợp lệ hoặc bị hỏng.'));
+    el.src = rawDataUrl;
+  });
+  const size = 256;
+  const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+  const sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
+  const sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh Canvas.');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+  const webp = canvas.toDataURL('image/webp', 0.84);
+  if (webp.startsWith('data:image/webp') && webp.length < 220_000) return webp;
+  return canvas.toDataURL('image/jpeg', 0.85);
+}
 
 const APP_META: Record<BrandId, { mark: string; name: string; subtitle: string; short: string }> = {
   musubi: { mark: '結', name: 'Project Musubi', subtitle: 'ONE TASTE · FIVE WORLDS', short: 'Musubi' },
@@ -879,11 +927,27 @@ function App() {
   const [tabiTab, setTabiTab] = useState<TabiSubTab>(initialRoute.tabiTab);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [theme, setTheme] = useState<ThemeId>('dark');
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
   const [replayTutorial, setReplayTutorial] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const applyTheme = useCallback(
+    async (nextTheme: ThemeId) => {
+      setTheme(nextTheme);
+      setAccount((prev) => (prev ? { ...prev, theme: nextTheme } : prev));
+      try {
+        await api('/api/account', { method: 'PUT', body: JSON.stringify({ theme: nextTheme }) });
+      } catch {}
+    },
+    []
+  );
   const [options, setOptions] = useState<OptionsData>(EMPTY_OPTIONS);
   const [deck, setDeck] = useState<Recommendation[]>([]);
   const [history, setHistory] = useState<any[]>([]);
@@ -965,6 +1029,10 @@ function App() {
       ]);
       setProfile(p.profile);
       setAccount(p.account ?? null);
+      const serverTheme = p.account?.theme as ThemeId | undefined;
+      if (serverTheme && THEME_OPTIONS.some((t) => t.id === serverTheme)) {
+        setTheme(serverTheme);
+      }
       setOnboardingCompleted(p.onboardingCompleted ?? true);
       setTutorialCompleted(p.tutorialCompleted ?? true);
       setHistory(p.history);
@@ -1270,6 +1338,15 @@ function App() {
     applyNsfwChange(next);
   };
 
+  const handleTourStepFocus = useCallback((stepId: TutorialStepId) => {
+    if (stepId === 'swipe-nav' || stepId === 'first-like') {
+      setActiveApp('animatch');
+      setTab('swipe');
+    } else if (stepId === 'suite') {
+      setActiveApp('animatch');
+    }
+  }, []);
+
   const handleLogout = async () => {
     try {
       await api('/api/auth/logout', { method: 'POST', body: '{}' });
@@ -1474,7 +1551,7 @@ function App() {
       <div className="layout">
         <aside className="sidebar">
           <Logo app={activeApp} onSelectHome={handleSelectHome} />
-          <div className="sidebar-apps-block">
+          <div className="sidebar-apps-block" data-tour="musubi-suite">
             <div className="sidebar-section-label">MUSUBI SUITE</div>
             <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
               {appSuite.map(([appId, icon, label]) => {
@@ -1515,6 +1592,7 @@ function App() {
                 <button
                   key={`${activeApp}-${item.key}`}
                   type="button"
+                  data-tour={activeApp === 'animatch' && item.key === 'swipe' ? 'swipe-nav' : undefined}
                   aria-label={item.label}
                   title={item.label}
                   className={'nav-button ' + (item.active ? 'active' : '')}
@@ -1551,6 +1629,7 @@ function App() {
               </div>
             </div>
             <button
+              data-tour="account-profile"
               className={'profile-button ' + (activeApp === 'account' ? 'active' : '')}
               onClick={() => {
                 setActiveApp('account');
@@ -1578,8 +1657,30 @@ function App() {
             <div className="breadcrumb">
               {APP_META[activeApp].name.toUpperCase()} <span>/</span> {activeSubKey.toUpperCase()}
             </div>
-            <div className="topbar-right">
+            <div className="topbar-right" data-tour="topbar-tools">
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
+              <button
+                type="button"
+                className="quiet topbar-tour-btn"
+                onClick={() => setReplayTutorial(true)}
+                title="Bật lại hướng dẫn sử dụng cầm tay chỉ việc"
+              >
+                <HelpCircle size={13} strokeWidth={1.6} /> Hướng dẫn
+              </button>
+              <label className="topbar-theme-picker" title="Đổi giao diện Theme">
+                <Palette size={13} strokeWidth={1.6} />
+                <select
+                  aria-label="Chọn Theme giao diện"
+                  value={theme}
+                  onChange={(e) => void applyTheme(e.target.value as ThemeId)}
+                >
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {account ? (
                 <div className="topbar-account">
                   <button
@@ -1626,7 +1727,7 @@ function App() {
             </div>
           </div>
 
-          <div className="page">
+          <div className="page" data-tour="main-stage">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeApp === 'animatch' ? 'animatch-' + tab : activeApp === 'account' ? 'account-' + accountTab : 'app-' + activeApp}
@@ -1657,6 +1758,8 @@ function App() {
                   <ProfileEditor
                     profile={profile}
                     account={account}
+                    theme={theme}
+                    onSelectTheme={applyTheme}
                     apiFetch={api}
                     options={options}
                     save={saveProfile}
@@ -1943,6 +2046,7 @@ function App() {
               hasLikedAnime={hasLikedAnime}
               likedCount={likedCount}
               replayMode={replayTutorial}
+              onStepFocus={handleTourStepFocus}
               onComplete={(goToSwipe) => void completeTutorial(goToSwipe)}
               onCloseReplay={() => setReplayTutorial(false)}
             />
@@ -1959,6 +2063,8 @@ const BANNER_SWATCHES = ['#d94c3a', '#c9a962', '#5b8def', '#4ade80', '#b37feb', 
 function ProfileEditor({
   profile,
   account,
+  theme,
+  onSelectTheme,
   apiFetch,
   options,
   save,
@@ -1969,6 +2075,8 @@ function ProfileEditor({
 }: {
   profile: Profile;
   account: AccountInfo | null;
+  theme: ThemeId;
+  onSelectTheme: (t: ThemeId) => Promise<void>;
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
   options: OptionsData;
   save: (p: Profile) => void;
@@ -1980,10 +2088,33 @@ function ProfileEditor({
   const [name, setName] = useState(profile.displayName);
   const [bio, setBio] = useState(account?.bio ?? '');
   const [avatarUrl, setAvatarUrl] = useState(account?.avatarUrl ?? '');
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [bannerColor, setBannerColor] = useState(account?.bannerColor ?? '#d94c3a');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [accBusy, setAccBusy] = useState(false);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarUploading(true);
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      setAvatarUrl(dataUrl);
+      const res = await apiFetch<{ account: AccountInfo; displayName: string }>('/api/account', {
+        method: 'PUT',
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      onAccountUpdated(res.account, res.displayName);
+      toast.success('Đã tải ảnh đại diện từ máy lên tài khoản!');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
 
   const [g, setG] = useState(profile.genres);
   const [themes, setThemes] = useState(profile.themes);
@@ -2085,10 +2216,69 @@ function ProfileEditor({
               Tên hiển thị
               <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             </label>
-            <label className="field">
-              Avatar URL (https://…)
-              <input value={avatarUrl} maxLength={500} placeholder="https://..." onChange={(e) => setAvatarUrl(e.target.value)} />
-            </label>
+            <div className="field">
+              <span>Ảnh đại diện (Tải từ máy hoặc dán URL)</span>
+              <div className="avatar-upload-row">
+                <input
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleAvatarFileChange(e)}
+                />
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={avatarUploading}
+                  onClick={() => avatarFileInputRef.current?.click()}
+                >
+                  <Upload size={13} strokeWidth={1.6} /> {avatarUploading ? 'Đang nén ảnh…' : 'Tải ảnh từ máy'}
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => setAvatarUrl('')}
+                    title="Gỡ ảnh đại diện"
+                  >
+                    <X size={13} strokeWidth={1.6} /> Gỡ ảnh
+                  </button>
+                )}
+              </div>
+              {!avatarUrl.startsWith('data:image/') && (
+                <input
+                  value={avatarUrl}
+                  maxLength={500}
+                  placeholder="Hoặc dán link ảnh https://..."
+                  onChange={(e) => setAvatarUrl(e.target.value)}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="theme-selector-section">
+            <span className="muted" style={{ fontSize: 12 }}>
+              <Palette size={13} strokeWidth={1.6} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              Giao diện Theme (đồng bộ theo tài khoản):
+            </span>
+            <div className="theme-card-grid">
+              {THEME_OPTIONS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={'theme-card ' + (theme === t.id ? 'active' : '')}
+                  onClick={() => void onSelectTheme(t.id)}
+                >
+                  <div className="theme-swatches">
+                    {t.swatches.map((hex) => (
+                      <span key={hex} style={{ background: hex }} />
+                    ))}
+                  </div>
+                  <strong>{t.label}</strong>
+                  <small>{t.desc}</small>
+                </button>
+              ))}
+            </div>
           </div>
 
           <label className="field">
