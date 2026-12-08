@@ -54,7 +54,7 @@
 
 Người dùng có thể chuyển đổi tức thì ngay trên Topbar và lưu vĩnh viễn theo tài khoản:
 
-| Theme | ID  | Phong cách thị giác |
+| Theme | ID | Phong cách thị giác |
 | --- | --- | --- |
 | **Midnight Atelier** | `dark` | Nền sơn mài tối `#0a0a0c`, nhấn vàng champagne `#c9b795` |
 | **Studio Light** | `light` | Nền giấy gallery sáng `#f6f4ee`, nhấn đỏ chu sa `#c83e2b` |

@@ -37,6 +37,8 @@ import {
   HelpCircle,
   Palette,
   Upload,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -933,6 +935,7 @@ function App() {
   const [replayTutorial, setReplayTutorial] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -1557,8 +1560,49 @@ function App() {
     <MotionConfig reducedMotion="user">
       <GlobalApiProgressBar />
       <div className="layout">
-        <aside className="sidebar">
-          <Logo app={activeApp} onSelectHome={handleSelectHome} />
+        <aside className={'sidebar' + (sidebarCollapsed ? ' is-collapsed' : '')}>
+          <div className="sidebar-head-row">
+            <Logo app={activeApp} onSelectHome={handleSelectHome} />
+            <button
+              type="button"
+              className="sidebar-collapse-btn"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={15} strokeWidth={1.6} /> : <PanelLeftClose size={15} strokeWidth={1.6} />}
+            </button>
+          </div>
+
+          <div className="sidebar-subnav-block" data-tour="subnav-group">
+            <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
+            <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
+              {currentSidebarNav.map((item) => (
+                <button
+                  key={`${activeApp}-${item.key}`}
+                  type="button"
+                  data-tour={`subnav-${activeApp}-${item.key}`}
+                  aria-label={item.label}
+                  title={item.label}
+                  className={'nav-button ' + (item.active ? 'active' : '')}
+                  onClick={item.onSelect}
+                >
+                  <div className="nav-content">
+                    {item.icon}
+                    <span className="nav-label-text">{item.label}</span>
+                  </div>
+                  {item.active && (
+                    <motion.div
+                      layoutId="sidebar-nav-indicator"
+                      className="nav-indicator"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    />
+                  )}
+                </button>
+              ))}
+            </nav>
+          </div>
+
           <div className="sidebar-apps-block" data-tour="musubi-suite">
             <div className="sidebar-section-label">MUSUBI SUITE</div>
             <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
@@ -1591,35 +1635,6 @@ function App() {
                 );
               })}
             </div>
-          </div>
-
-          <div className="sidebar-subnav-block" data-tour="subnav-group">
-            <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
-            <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
-              {currentSidebarNav.map((item) => (
-                <button
-                  key={`${activeApp}-${item.key}`}
-                  type="button"
-                  data-tour={`subnav-${activeApp}-${item.key}`}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={'nav-button ' + (item.active ? 'active' : '')}
-                  onClick={item.onSelect}
-                >
-                  <div className="nav-content">
-                    {item.icon}
-                    <span className="nav-label-text">{item.label}</span>
-                  </div>
-                  {item.active && (
-                    <motion.div
-                      layoutId="sidebar-nav-indicator"
-                      className="nav-indicator"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    />
-                  )}
-                </button>
-              ))}
-            </nav>
           </div>
           <div className="sidebar-bottom">
             <div className="sidebar-stats">
