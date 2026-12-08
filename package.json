@@ -12,6 +12,7 @@
     "typecheck": "tsc -p packages/engine/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "db:init": "tsx scripts/init-db.ts",
     "db:import": "tsx scripts/import-anime.ts",
+    "catalog:backfill": "tsx --tsconfig tsconfig.base.json scripts/backfill-sparse-genres.ts",
     "vn:import": "tsx --tsconfig tsconfig.base.json scripts/import-vn.ts",
     "oto:import": "tsx --tsconfig tsconfig.base.json scripts/import-oto.ts",
     "data:audit": "tsx scripts/audit-data.mjs",

@@ -1,0 +1,72 @@
+name: Enrich Sparse Catalog (Cloud)
+
+on:
+  schedule:
+    # Run weekly on Sunday at 03:00 UTC to keep Neon DB fresh & enrich sparse genres/themes
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      threshold:
+        description: "Backfill genres/themes with fewer than N anime"
+        required: false
+        default: "100"
+      pages_per_target:
+        description: "Max AniList/Jikan pages per sparse target (1-6)"
+        required: false
+        default: "3"
+      include_recent:
+        description: "Also pull popular 2024+ recent anime"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Preview counts without writing to PostgreSQL"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enrich-catalog
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    name: Backfill Sparse Genres & Themes -> Neon DB
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+    steps:
+      - name: Verify DATABASE_URL secret is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Missing DATABASE_URL secret. Add it in GitHub Repo -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run sparse genre & theme backfill
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          npm run catalog:backfill -- \
+            --threshold=${{ inputs.threshold || '100' }} \
+            --pages=${{ inputs.pages_per_target || '3' }} \
+            --include-recent=${{ inputs.include_recent == false && 'false' || 'true' }} \
+            --dry-run=${{ inputs.dry_run == true && 'true' || 'false' }}
