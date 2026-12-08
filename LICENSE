@@ -1,0 +1,39 @@
+Project Musubi Non-Commercial Source-Available License (v1.0)
+Copyright (c) 2026 Project Musubi Contributors (ronnguyen579)
+
+1. Grant of Non-Commercial Rights
+Permission is hereby granted, free of charge, to any individual or non-profit
+educational/research organization obtaining a copy of this software and
+associated documentation files (the "Software"), to use, view, copy, modify,
+study, and share the Software solely for personal, educational, academic, or
+other strictly NON-COMMERCIAL purposes, subject to the conditions below.
+
+2. Prohibition on Commercial Use
+You may NOT use, host, sell, rent, lease, sublicense, bundle, or distribute
+the Software (or any modified version or derivative work thereof) for any
+commercial purpose, commercial advantage, or monetary compensation — including
+paid SaaS hosting, ad-monetized public deployments, paid consulting deliverables,
+or commercial products — without prior written permission from the copyright
+holder.
+
+3. Attribution and Notice Retention
+The copyright notice above and this license file must be retained in all copies
+or substantial portions of the Software. Any public fork or redistribution must
+clearly credit "Project Musubi" and link back to the original repository.
+
+4. Contributions
+By submitting a pull request or patch to this repository, you agree to license
+your contribution under these same terms.
+
+5. Disclaimer of Warranty and Limitation of Liability
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY
+ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+---
+Note for maintainers: If you prefer a standardized third-party non-commercial
+license text (such as PolyForm Noncommercial 1.0.0), you can download the
+official text directly from https://polyformproject.org/licenses/noncommercial/1.0.0/
+and replace this file.

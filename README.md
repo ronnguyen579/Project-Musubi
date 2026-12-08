@@ -155,4 +155,12 @@ Project-Musubi/
 
 ---
 
+## 8. Bảo mật & Giấy phép (Non-Commercial)
+
+- **Bảo mật:** Xem chính sách báo cáo lỗ hổng riêng tư và kiến trúc bảo mật tại [SECURITY.md](./SECURITY.md).
+- **Đóng góp:** Xem quy trình Pull Request tại [CONTRIBUTING.md](./CONTRIBUTING.md).
+- **Giấy phép:** Mã nguồn được phát hành theo giấy phép **phi thương mại** — xem chi tiết tại [LICENSE](./LICENSE) (cho phép sử dụng cá nhân, học tập và nghiên cứu; **nghiêm cấm sử dụng vào mục đích thương mại** khi chưa có văn bản đồng ý của tác giả).
+
+---
+
 **Project Musubi 1.0** — Built with React 19, TypeScript, Motion, Web Audio API, Fastify, and PostgreSQL.
