@@ -1482,63 +1482,6 @@ export function PlayMatchExperience({
       )}
 
       {/* ===================================================================
-          6. SAVED VN LIBRARY TAB
-         =================================================================== */}
-      {subTab === 'saved' && (
-        <section className="play-saved-section">
-          <div className="play-section-head">
-            <div>
-              <h3>Thư viện PlayMatch ({data?.saved.length ?? 0})</h3>
-              <p>Các Visual Novel bạn đã Wishlist hoặc Đã chơi — bấm vào thẻ để mở trang chi tiết &amp; reviews.</p>
-            </div>
-          </div>
-          {(data?.saved.length ?? 0) === 0 ? (
-            <div className="musubi-empty">
-              <p>Chưa có Visual Novel nào trong thư viện. Hãy bấm Wishlist hoặc Đã chơi ở màn hình Interactive Recommender.</p>
-            </div>
-          ) : (
-            <div className="play-landscape-grid">
-              {(data?.saved ?? []).map((s) => {
-                const full = itemById.get(s.id);
-                return (
-                  <article
-                    key={s.id}
-                    className="play-landscape-card"
-                    onClick={() => openDetailModal(s.id)}
-                  >
-                    <div className="play-landscape-media">
-                      {full?.heroImageUrl ? (
-                        <img src={full.heroImageUrl} alt={s.title} className="play-card-img-primary" loading="lazy" />
-                      ) : (
-                        <div className="play-hero-fallback">
-                          <Gamepad2 size={32} />
-                        </div>
-                      )}
-                      <div className="play-landscape-media-scrim" />
-                      <div className="play-card-top-badges">
-                        <span className="play-card-match">{s.action === 'played' ? 'ĐÃ CHƠI' : 'WISHLIST'}</span>
-                      </div>
-                    </div>
-                    <div className="play-landscape-body">
-                      <h4>{s.title}</h4>
-                      <span className="play-card-year">{s.lengthLabel}</span>
-                      <div className="play-card-tags">
-                        {s.genres.slice(0, 3).map((g) => (
-                          <span key={g} className="tag">
-                            {g}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ===================================================================
           FULL DETAIL DOSSIER MODAL (Gallery Prev/Next, Publisher, Specs, Reviews)
          =================================================================== */}
       <AnimatePresence>
