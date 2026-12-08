@@ -1195,7 +1195,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
                 </p>
               </div>
               <span className="mono muted" style={{ fontSize: 11 }}>
-                {adaptations.length} TÁC PHẨM
+                {`${adaptations.length} TÁC PHẨM`}
               </span>
             </div>
             {adaptations.length > 0 ? (
@@ -1225,7 +1225,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
                 </p>
               </div>
               <span className="mono muted" style={{ fontSize: 11 }}>
-                {coldStart.length} GỢI Ý
+                {`${coldStart.length} GỢI Ý`}
               </span>
             </div>
             {coldStart.length > 0 ? (

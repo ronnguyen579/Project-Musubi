@@ -530,8 +530,9 @@ export function OtoMatchOrbit({
       {data?.catalogStats && (
         <div className="play-db-telemetry">
           <span className="mono">
-            KHO NHẠC NHẬT THẬT ({data.source.toUpperCase()}): <b>{allTracks.length}</b> BÀI ·{' '}
-            {data.catalogStats.genreCount} DÒNG NHẠC
+            {`KHO NHẠC NHẬT THẬT (${data.source.toUpperCase()}): `}
+            <b>{allTracks.length}</b>
+            {` BÀI · ${data.catalogStats.genreCount} DÒNG NHẠC`}
           </span>
           <button
             type="button"

@@ -357,7 +357,7 @@ function DiscoverHero({
     <section className="hero">
       <div className="hero-copy">
         <div className="hero-meta-line">
-          {totalAnime > 0 ? totalAnime.toLocaleString() : '12,000+'} TÁC PHẨM · {totalGenresCount}+ THỂ LOẠI &amp; SUB-GENRES
+          {`${totalAnime > 0 ? totalAnime.toLocaleString() : '12,000+'} TÁC PHẨM · ${totalGenresCount}+ THỂ LOẠI & SUB-GENRES`}
         </div>
         <h1>
           Every great story starts with a <em>match.</em>
@@ -371,8 +371,7 @@ function DiscoverHero({
           </button>
           {spotlight && (
             <button type="button" className="quiet" onClick={() => onInspect(spotlight.id)}>
-              Xem nổi bật: {spotlight.title.slice(0, 26)}
-              {spotlight.title.length > 26 ? '…' : ''}
+              {`Xem nổi bật: ${spotlight.title.slice(0, 26)}${spotlight.title.length > 26 ? '…' : ''}`}
             </button>
           )}
         </div>

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Flame, Sparkles, Heart, Brain, Trophy, ShieldAlert, Search, X } from 'lucide-react';
 import { getGenreExplanationVi } from '../lib/genreGlossaryVi';
+import { useLanguage } from '../lib/i18n';
 
 export interface ActiveTagTooltip {
   tag: string;
@@ -13,31 +14,48 @@ export interface ActiveTagTooltip {
 
 /** Fixed-position architectural hover tooltip so tags never clip or cause horizontal scroll. */
 export function useTagTooltip() {
+  const lang = useLanguage();
   const [tip, setTip] = useState<ActiveTagTooltip | null>(null);
 
-  const show = useCallback((tag: string, target: HTMLElement) => {
-    const rect = target.getBoundingClientRect();
-    const info = getGenreExplanationVi(tag);
-    const maxW = 290;
-    const half = maxW / 2;
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const rawCenter = rect.left + rect.width / 2;
-    const clampedX = Math.max(half + 12, Math.min(vw - half - 12, rawCenter));
-    const placeBelow = rect.top < 110;
-    setTip({
-      tag,
-      titleVi: info.titleVi,
-      description: info.description,
-      x: clampedX,
-      y: placeBelow ? rect.bottom + 8 : rect.top - 8,
-      placeBelow,
-    });
-  }, []);
+  const show = useCallback(
+    (tag: string, target: HTMLElement) => {
+      if (lang === 'en') {
+        setTip(null);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      const info = getGenreExplanationVi(tag);
+      const maxW = 290;
+      const half = maxW / 2;
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const rawCenter = rect.left + rect.width / 2;
+      const clampedX = Math.max(half + 12, Math.min(vw - half - 12, rawCenter));
+      const placeBelow = rect.top < 110;
+      setTip({
+        tag,
+        titleVi: info.titleVi,
+        description: info.description,
+        x: clampedX,
+        y: placeBelow ? rect.bottom + 8 : rect.top - 8,
+        placeBelow,
+      });
+    },
+    [lang]
+  );
 
   const hide = useCallback(() => setTip(null), []);
 
   const bind = useCallback(
     (tag: string) => {
+      if (lang === 'en') {
+        return {
+          title: tag,
+          onMouseEnter: hide,
+          onMouseLeave: hide,
+          onFocus: hide,
+          onBlur: hide,
+        };
+      }
       const info = getGenreExplanationVi(tag);
       return {
         title: `${info.titleVi}: ${info.description}`,
@@ -47,7 +65,7 @@ export function useTagTooltip() {
         onBlur: hide,
       };
     },
-    [show, hide]
+    [lang, show, hide]
   );
 
   return { tip, bind, hide };

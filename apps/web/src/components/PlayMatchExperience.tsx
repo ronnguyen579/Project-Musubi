@@ -530,7 +530,7 @@ export function PlayMatchExperience({
               className={'play-subtab ' + (subTab === 'shelves' ? 'active' : '')}
               onClick={() => setSubTab('shelves')}
             >
-              <Layers size={14} strokeWidth={1.5} /> Niche Collections thật ({interactive.collections.length})
+              <Layers size={14} strokeWidth={1.5} /> {`Niche Collections thật (${interactive.collections.length})`}
             </button>
           </div>
         )}
@@ -561,12 +561,13 @@ export function PlayMatchExperience({
       {data?.catalogStats && data.catalogStats.totalCount > 0 && (
         <div className="play-db-telemetry">
           <span className="mono">
-            DB THẬT ({data.source.toUpperCase()}): <b>{data.catalogStats.totalCount}</b> VISUAL NOVELS
+            {`DB THẬT (${data.source.toUpperCase()}): `}
+            <b>{data.catalogStats.totalCount}</b> VISUAL NOVELS
           </span>
           <span>
             {data.catalogStats.mainstreamCount} Mainstream · {data.catalogStats.cultCount} Cult ·{' '}
             {data.catalogStats.nicheCount} Deep Niche · {data.catalogStats.indieNonJpCount} Non-JP / OELVN ·{' '}
-            {data.catalogStats.vietnameseCount} Có bản dịch Việt
+            {`${data.catalogStats.vietnameseCount} Có bản dịch Việt`}
           </span>
         </div>
       )}
@@ -1012,7 +1013,7 @@ export function PlayMatchExperience({
                 className={'chip mini ' + (originFilter === 'vi' ? 'picked' : '')}
                 onClick={() => setOriginFilter((cur) => (cur === 'vi' ? 'all' : 'vi'))}
               >
-                Có tiếng Việt ({data?.catalogStats?.vietnameseCount ?? 0})
+                {`Có tiếng Việt (${data?.catalogStats?.vietnameseCount ?? 0})`}
               </button>
               <button
                 type="button"
@@ -1106,7 +1107,7 @@ export function PlayMatchExperience({
               </p>
             </div>
             <span className="mono play-count-badge">
-              HIỂN THỊ {displayedGridItems.length} / {interactive.items.length} VN
+              {`HIỂN THỊ ${displayedGridItems.length} / ${interactive.items.length} VN`}
             </span>
           </div>
 
@@ -1245,7 +1246,7 @@ export function PlayMatchExperience({
                     className="quiet"
                     onClick={() => setVisibleCount((c) => c + PAGE_STEP)}
                   >
-                    Hiển thị thêm {Math.min(PAGE_STEP, remainingCount)} Visual Novel (còn {remainingCount})
+                    {`Hiển thị thêm ${Math.min(PAGE_STEP, remainingCount)} Visual Novel (còn ${remainingCount})`}
                   </button>
                 </div>
               )}
@@ -1269,7 +1270,7 @@ export function PlayMatchExperience({
                 <Download size={13} /> Nhập từ VNDB User
               </button>
               <button type="button" className="quiet" onClick={() => setSubTab('shelves')}>
-                Quản lý ({interactive.collections.length})
+                {`Quản lý (${interactive.collections.length})`}
               </button>
             </div>
           </div>

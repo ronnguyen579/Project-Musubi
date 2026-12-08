@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect } from 'react';
+import { EXTRA_PATTERN_RULES, EXTRA_UI_PHRASES } from './i18nContentEn';
 
 export type DisplayLanguage = 'default' | 'en' | 'vi';
 
@@ -505,9 +506,24 @@ const UI_PHRASES: PhrasePair[] = [
 
 const EN_EXACT = new Map<string, string>();
 const VI_EXACT = new Map<string, string>();
+const EN_LOWER = new Map<string, string>();
+const VI_LOWER = new Map<string, string>();
+
+const registerPhrase = (src: string, en: string, vi?: string) => {
+  const norm = src.replace(/\s+/g, ' ').trim();
+  if (!norm) return;
+  EN_EXACT.set(norm, en);
+  EN_LOWER.set(norm.toLowerCase(), en);
+  const viVal = vi ?? norm;
+  VI_EXACT.set(norm, viVal);
+  VI_LOWER.set(norm.toLowerCase(), viVal);
+};
+
 for (const [src, en, vi] of UI_PHRASES) {
-  EN_EXACT.set(src, en);
-  VI_EXACT.set(src, vi);
+  registerPhrase(src, en, vi);
+}
+for (const [src, en, vi] of EXTRA_UI_PHRASES) {
+  registerPhrase(src, en, vi);
 }
 
 type PatternRule = { re: RegExp; en: string; vi: string };
@@ -537,30 +553,77 @@ const PATTERN_RULES: PatternRule[] = [
   { re: /^Watched \((\d+)\)$/, en: 'Watched ($1)', vi: 'Đã xem ($1)' },
   { re: /^Passed \((\d+)\)$/, en: 'Passed ($1)', vi: 'Đã bỏ qua ($1)' },
   { re: /^DB THẬT \(POSTGRES\): (\d+) VISUAL NOVELS$/, en: 'LIVE DB (POSTGRES): $1 VISUAL NOVELS', vi: 'DỮ LIỆU THẬT (POSTGRES): $1 VISUAL NOVEL' },
+  ...EXTRA_PATTERN_RULES.map((r) => ({ re: r.re, en: r.en, vi: r.vi ?? '$&' })),
 ];
 
-function translateText(raw: string, lang: DisplayLanguage): string {
+function isAllUpper(str: string): boolean {
+  return /[A-ZÀ-Ỹ]/.test(str) && str === str.toUpperCase() && str !== str.toLowerCase();
+}
+
+function translateSingleClause(norm: string, lang: DisplayLanguage): string | null {
+  const exactMap = lang === 'en' ? EN_EXACT : VI_EXACT;
+  const hit = exactMap.get(norm);
+  if (hit !== undefined) return hit;
+
+  const lowerMap = lang === 'en' ? EN_LOWER : VI_LOWER;
+  const lowerHit = lowerMap.get(norm.toLowerCase());
+  if (lowerHit !== undefined) {
+    return isAllUpper(norm) ? lowerHit.toUpperCase() : lowerHit;
+  }
+
+  for (const rule of PATTERN_RULES) {
+    if (rule.re.test(norm)) {
+      if (lang === 'vi' && rule.vi === '$&') return null;
+      return norm.replace(rule.re, lang === 'en' ? rule.en : rule.vi);
+    }
+  }
+  return null;
+}
+
+export function translateText(raw: string, lang: DisplayLanguage): string {
   if (lang === 'default') return raw;
   const lead = raw.match(/^\s*/)?.[0] ?? '';
   const trail = raw.match(/\s*$/)?.[0] ?? '';
-  const core = raw.trim();
-  if (!core || core.length > 260) return raw;
+  const core = raw.replace(/\s+/g, ' ').trim();
+  if (!core || core.length > 1800) return raw;
 
-  const exactMap = lang === 'en' ? EN_EXACT : VI_EXACT;
-  const hit = exactMap.get(core);
-  if (hit !== undefined) return `${lead}${hit}${trail}`;
+  const direct = translateSingleClause(core, lang);
+  if (direct !== null) return `${lead}${direct}${trail}`;
 
-  for (const rule of PATTERN_RULES) {
-    if (rule.re.test(core)) {
-      const replaced = core.replace(rule.re, lang === 'en' ? rule.en : rule.vi);
-      return `${lead}${replaced}${trail}`;
+  // Handle compound sentences joined by " · " (e.g., Collaborative Filtering / Pick 1 Tonight reasons)
+  if (core.includes(' · ')) {
+    const hasTrailingDot = core.endsWith('.');
+    const stripped = hasTrailingDot ? core.slice(0, -1) : core;
+    const parts = stripped.split(' · ');
+    let changed = false;
+    const mapped = parts.map((p) => {
+      const partNorm = p.trim();
+      const trPart = translateSingleClause(partNorm, lang);
+      if (trPart !== null && trPart !== partNorm) {
+        changed = true;
+        return trPart;
+      }
+      return partNorm;
+    });
+    if (changed) {
+      const joined = mapped.join(' · ') + (hasTrailingDot ? '.' : '');
+      return `${lead}${joined}${trail}`;
     }
   }
+
   return raw;
 }
 
 const textRecordMap = new WeakMap<Text, { orig: string; applied: string }>();
-const attrRecordMap = new WeakMap<Element, { origPlaceholder?: string; appliedPlaceholder?: string }>();
+const attrRecordMap = new WeakMap<
+  Element,
+  {
+    origPlaceholder?: string;
+    appliedPlaceholder?: string;
+    origTitle?: string;
+    appliedTitle?: string;
+  }
+>();
 
 function shouldSkipElement(el: Element | null): boolean {
   if (!el) return true;
@@ -593,21 +656,39 @@ function applyTranslationToSubtree(root: Node, lang: DisplayLanguage) {
       }
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element;
-      if (!shouldSkipElement(el) && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
-        const ph = el.getAttribute('placeholder');
-        if (ph) {
+      if (!shouldSkipElement(el)) {
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+          const ph = el.getAttribute('placeholder');
+          if (ph) {
+            let rec = attrRecordMap.get(el);
+            if (!rec) {
+              rec = { origPlaceholder: ph, appliedPlaceholder: ph };
+              attrRecordMap.set(el, rec);
+            } else if (ph !== rec.appliedPlaceholder) {
+              rec.origPlaceholder = ph;
+              rec.appliedPlaceholder = ph;
+            }
+            const nextPh = lang === 'default' ? (rec.origPlaceholder ?? ph) : translateText(rec.origPlaceholder ?? ph, lang);
+            if (nextPh !== ph) {
+              rec.appliedPlaceholder = nextPh;
+              el.setAttribute('placeholder', nextPh);
+            }
+          }
+        }
+        const titleAttr = el.getAttribute('title');
+        if (titleAttr) {
           let rec = attrRecordMap.get(el);
           if (!rec) {
-            rec = { origPlaceholder: ph, appliedPlaceholder: ph };
+            rec = { origTitle: titleAttr, appliedTitle: titleAttr };
             attrRecordMap.set(el, rec);
-          } else if (ph !== rec.appliedPlaceholder) {
-            rec.origPlaceholder = ph;
-            rec.appliedPlaceholder = ph;
+          } else if (titleAttr !== rec.appliedTitle) {
+            rec.origTitle = titleAttr;
+            rec.appliedTitle = titleAttr;
           }
-          const nextPh = lang === 'default' ? (rec.origPlaceholder ?? ph) : translateText(rec.origPlaceholder ?? ph, lang);
-          if (nextPh !== ph) {
-            rec.appliedPlaceholder = nextPh;
-            el.setAttribute('placeholder', nextPh);
+          const nextTitle = lang === 'default' ? (rec.origTitle ?? titleAttr) : translateText(rec.origTitle ?? titleAttr, lang);
+          if (nextTitle !== titleAttr) {
+            rec.appliedTitle = nextTitle;
+            el.setAttribute('title', nextTitle);
           }
         }
       }
@@ -626,7 +707,7 @@ export function LanguageProvider({
   children: React.ReactNode;
 }) {
   useEffect(() => {
-    const rootEl = document.getElementById('root') || document.body;
+    const rootEl = document.body || document.getElementById('root');
     if (!rootEl) return;
 
     let rafId = 0;

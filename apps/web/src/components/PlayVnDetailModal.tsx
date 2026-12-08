@@ -598,12 +598,13 @@ export function PlayVnDetailModal({
                       </h3>
                     </div>
                     <span className="mono play-source-chip">
-                      NGUỒN:{' '}
-                      {detail.systemRequirements.source === 'steam-store'
-                        ? 'STEAM STORE'
-                        : detail.systemRequirements.source === 'steamcmd+vndb'
-                          ? 'STEAMCMD + VNDB'
-                          : 'VNDB RELEASES'}
+                      {`NGUỒN: ${
+                        detail.systemRequirements.source === 'steam-store'
+                          ? 'STEAM STORE'
+                          : detail.systemRequirements.source === 'steamcmd+vndb'
+                            ? 'STEAMCMD + VNDB'
+                            : 'VNDB RELEASES'
+                      }`}
                     </span>
                   </div>
 
@@ -687,7 +688,7 @@ export function PlayVnDetailModal({
                   <div>
                     <span className="kicker">REAL PLAYER REVIEWS · VNDB &amp; COMMUNITY</span>
                     <h3>
-                      <MessageSquareQuote size={17} strokeWidth={1.5} /> Đánh giá từ người chơi ({totalReviews})
+                      <MessageSquareQuote size={17} strokeWidth={1.5} /> {`Đánh giá từ người chơi (${totalReviews})`}
                     </h3>
                   </div>
                   <button type="button" className="quiet" onClick={() => setReviewFormOpen((v) => !v)}>
@@ -709,7 +710,7 @@ export function PlayVnDetailModal({
                               : 'Critical Reception'}
                       </strong>
                       <span className="mono">
-                        {reviewSummary.positiveRatio}% TÍCH CỰC · HIỂN THỊ {reviews.length} / {totalReviews} REVIEWS THẬT
+                        {`${reviewSummary.positiveRatio}% TÍCH CỰC · HIỂN THỊ ${reviews.length} / ${totalReviews} REVIEWS THẬT`}
                       </span>
                     </div>
                     <div className="play-sentiment-bar">
@@ -1032,7 +1033,7 @@ export function PlayVnDetailModal({
               {/* Official Releases */}
               {detail && detail.releases.length > 0 && (
                 <section className="play-detail-card">
-                  <h3>Bản phát hành chính thức ({detail.releases.length})</h3>
+                  <h3>{`Bản phát hành chính thức (${detail.releases.length})`}</h3>
                   <div className="play-releases-list">
                     {detail.releases.slice(0, 6).map((rel) => (
                       <div key={rel.id} className="play-release-row">
@@ -1059,7 +1060,7 @@ export function PlayVnDetailModal({
               {detail && detail.tags.length > 0 && (
                 <section className="play-detail-card">
                   <div className="play-detail-card-head">
-                    <h3>Tags chi tiết ({visibleTags.length})</h3>
+                    <h3>{`Tags chi tiết (${visibleTags.length})`}</h3>
                     {spoilerTagCount > 0 && (
                       <button
                         type="button"
