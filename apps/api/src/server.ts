@@ -4,7 +4,7 @@ dotenv.config({path:fileURLToPath(new URL('../../../.env',import.meta.url))});
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import pg from 'pg';
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID, scryptSync, timingSafeEqual, verify as cryptoVerify } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS } from '@animatch/engine';
@@ -39,8 +39,61 @@ import {
 } from './play.js';
 import { buildTabiBridge } from './tabi.js';
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL, max:20, idleTimeoutMillis:30_000, connectionTimeoutMillis:10_000});
-const app=Fastify({logger:true,bodyLimit:1024*512});
-await app.register(cors,{origin:process.env.WEB_ORIGIN?.split(',')??['http://localhost:5173'],credentials:true});
+const app=Fastify({
+ logger:{
+  redact:{
+   paths:['req.headers.authorization','req.headers.cookie','req.body.password','req.body.currentPassword','req.body.newPassword','req.body.credential'],
+   censor:'[REDACTED]',
+  },
+ },
+ bodyLimit:1024*512,
+});
+const normalizeOrigin=(v:string)=>v.trim().replace(/\/+$/,'').toLowerCase();
+const rawWebOrigins=(process.env.WEB_ORIGIN||'').split(',').map(normalizeOrigin).filter(v=>v&&v!=='*');
+const hasConfiguredOrigins=rawWebOrigins.length>0;
+const allowedOrigins=new Set(hasConfiguredOrigins?rawWebOrigins:['http://localhost:5173','http://127.0.0.1:5173']);
+await app.register(cors,{
+ origin:(origin,cb)=>{
+  if(!origin)return cb(null,true);
+  const norm=normalizeOrigin(origin);
+  if(allowedOrigins.has(norm))return cb(null,true);
+  return cb(null,false);
+ },
+ credentials:true,
+});
+// Security headers on all API responses (no rate-limit plugin required)
+app.addHook('onSend',async(req,reply,payload)=>{
+ const isHttps=req.headers['x-forwarded-proto']==='https'||process.env.NODE_ENV==='production';
+ reply.header('X-Content-Type-Options','nosniff');
+ reply.header('X-Frame-Options','DENY');
+ reply.header('Referrer-Policy','strict-origin-when-cross-origin');
+ reply.header('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+ reply.header('Cross-Origin-Resource-Policy','same-site');
+ if(isHttps)reply.header('Strict-Transport-Security','max-age=31536000; includeSubDomains');
+ if(req.url.startsWith('/api/auth/')||req.url.startsWith('/api/account')||req.url.startsWith('/api/profile')){
+  reply.header('Cache-Control','no-store');
+ }
+ return payload;
+});
+// CSRF protection for mutating API requests using Sec-Fetch-Site & Origin validation
+app.addHook('onRequest',async(req,reply)=>{
+ if(!req.url.startsWith('/api/'))return;
+ if(req.method==='GET'||req.method==='HEAD'||req.method==='OPTIONS')return;
+ const fetchSite=String(req.headers['sec-fetch-site']||'').toLowerCase();
+ const originHeader=typeof req.headers.origin==='string'?normalizeOrigin(req.headers.origin):'';
+ if(fetchSite==='cross-site'&&(!originHeader||!allowedOrigins.has(originHeader))){
+  reply.code(403).send({error:'Yêu cầu cross-site không được phép (CSRF protection).'});
+  return;
+ }
+ if(originHeader&&hasConfiguredOrigins&&fetchSite!=='same-origin'){
+  const fwdHost=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().toLowerCase();
+  const sameHostOrigin=fwdHost?`https://${fwdHost}`:'';
+  if(!allowedOrigins.has(originHeader)&&originHeader!==sameHostOrigin){
+   reply.code(403).send({error:'Origin không nằm trong danh sách cho phép.'});
+   return;
+  }
+ }
+});
 const genres=z.array(z.string().trim().min(1).max(70)).max(150);
 const lengthSchema=z.enum(['all','one','short','medium','long','epic']);
 const profileBody=z.object({displayName:z.string().max(60).default('Anime Explorer'), mode:z.enum(['eyecandy','content','lapsed']).default('content'), genres:genres.default([]), themes:genres.default([]), demographics:genres.default([]), artstyles:genres.default([]),lengthPreference:lengthSchema.default('all'),pastGenres:genres.default([]),exploreGenres:genres.default([]),excludedGenres:genres.default([]),excludedThemes:genres.default([]),watchedAnimeIds:z.array(z.number().int().positive()).max(100).optional(),nsfwEnabled:z.boolean().default(false),onboardingCompleted:z.boolean().optional()});
@@ -216,12 +269,15 @@ const getProfile=(req:any):Profile=>{const x=req.profile;return {id:x.id,display
 const history=async(profileId:string)=>{const r=await db.query('SELECT id,anime_id,action,source,created_at FROM interactions WHERE profile_id=$1 ORDER BY id ASC',[profileId]);return r.rows.map(x=>({id:Number(x.id),animeId:x.anime_id,action:x.action as Action,source:x.source,createdAt:x.created_at}))};
 const err=(reply:any,e:any)=>{if(e instanceof z.ZodError){reply.code(400).send({error:'Invalid input',details:e.issues});return true}return false};
 app.get('/api/health',async()=>({ok:true,animeCount:catalog.length,visualEmbeddingCount,visualModel:loadedVisual.model}));
-// Explicit error responses make it possible to distinguish a Fastify exception from a Vite proxy error.
+// Explicit error responses without leaking internal SQL/stack details on 500 errors.
 app.setErrorHandler((error, request, reply) => {
  app.log.error({err:error,method:request.method,url:request.url},'Request failed');
  const e=error as {statusCode?:number;message?:string;code?:string};
  const status=typeof e?.statusCode==='number'&&e.statusCode>=400&&e.statusCode<500?e.statusCode:500;
- reply.status(status).send({error:status===500?'AniMatch backend encountered an error':(e?.message||'Request error'),path:request.url,code:e?.code||'SERVER_ERROR'});
+ reply.status(status).send({
+  error:status===500?'Project Musubi backend encountered an internal error':(e?.message||'Request error'),
+  code:status===500?'SERVER_ERROR':(e?.code||'CLIENT_ERROR'),
+ });
 });
 
 // Cache OPTIONS at boot so onboarding and Discover never recompute tag stats per request.
@@ -280,19 +336,77 @@ app.post('/api/auth/login',async(req,reply)=>{
   return {account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',hasPassword:true},profileId:acc.profile_id};
  }catch(e){if(!err(reply,e))throw e}
 });
+// Cryptographic Google ID Token verification against Google's official JWKS (RS256)
+let googleJwksCache:{keys:Array<Record<string,unknown>>;expiresAt:number}|null=null;
+const fetchGoogleJwks=async(forceRefresh=false)=>{
+ if(!forceRefresh&&googleJwksCache&&googleJwksCache.expiresAt>Date.now())return googleJwksCache.keys;
+ const res=await fetch('https://www.googleapis.com/oauth2/v3/certs');
+ if(!res.ok)throw new Error('Không thể tải Google JWKS certs.');
+ const data=await res.json() as {keys?:Array<Record<string,unknown>>};
+ const keys=Array.isArray(data.keys)?data.keys:[];
+ const cc=res.headers.get('cache-control')||'';
+ const maxAgeMatch=cc.match(/max-age=(\d+)/i);
+ const ttlMs=Math.min(3_600_000,Math.max(300_000,(Number(maxAgeMatch?.[1]||3600))*1000));
+ googleJwksCache={keys,expiresAt:Date.now()+ttlMs};
+ return keys;
+};
+const verifyGoogleIdToken=async(idToken:string,expectedClientId:string)=>{
+ const parts=idToken.split('.');
+ if(parts.length!==3)return null;
+ const [headerB64,payloadB64,sigB64]=parts;
+ let header:{alg?:string;kid?:string};
+ let payload:{iss?:string;aud?:string;exp?:number;sub?:string;email?:string;email_verified?:boolean|string;name?:string;picture?:string};
+ try{
+  header=JSON.parse(Buffer.from(headerB64,'base64url').toString('utf8'));
+  payload=JSON.parse(Buffer.from(payloadB64,'base64url').toString('utf8'));
+ }catch{return null}
+ if(header.alg!=='RS256'||!header.kid)return null;
+ let keys=await fetchGoogleJwks(false);
+ let jwk=keys.find(k=>k.kid===header.kid);
+ if(!jwk){
+  keys=await fetchGoogleJwks(true);
+  jwk=keys.find(k=>k.kid===header.kid);
+ }
+ if(!jwk)return null;
+ try{
+  const pubKey=createPublicKey({key:jwk as any,format:'jwk'});
+  const validSig=cryptoVerify('RSA-SHA256',Buffer.from(`${headerB64}.${payloadB64}`),pubKey,Buffer.from(sigB64,'base64url'));
+  if(!validSig)return null;
+ }catch{return null}
+ const nowSec=Math.floor(Date.now()/1000);
+ const validIssuer=payload.iss==='https://accounts.google.com'||payload.iss==='accounts.google.com';
+ const emailVerified=payload.email_verified===true||payload.email_verified==='true';
+ if(!validIssuer||payload.aud!==expectedClientId||typeof payload.exp!=='number'||payload.exp<=nowSec||!payload.sub||!payload.email||!emailVerified){
+  return null;
+ }
+ return payload;
+};
+// Validate avatar URL or base64 data URL (blocks SVG/XSS and verifies PNG/JPEG/WebP magic bytes)
+const isSafeAvatarValue=(v:string)=>{
+ if(!v)return true;
+ if(/^https:\/\/[^\s]+$/i.test(v))return v.length<=1024;
+ const m=v.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/i);
+ if(!m)return false;
+ const mime=m[1].toLowerCase();
+ const head=Buffer.from(m[2].slice(0,32),'base64');
+ if(head.length<12)return false;
+ if(mime==='png')return head[0]===0x89&&head[1]===0x50&&head[2]===0x4e&&head[3]===0x47;
+ if(mime==='jpeg'||mime==='jpg')return head[0]===0xff&&head[1]===0xd8&&head[2]===0xff;
+ if(mime==='webp')return head.subarray(0,4).toString('ascii')==='RIFF'&&head.subarray(8,12).toString('ascii')==='WEBP';
+ return false;
+};
 app.post('/api/auth/google',async(req,reply)=>{
  try{
   const body=z.object({credential:z.string().min(20).max(4096)}).parse(req.body||{});
   const clientId=process.env.GOOGLE_CLIENT_ID?.trim();
   if(!clientId)return reply.code(503).send({error:'Google Sign-In chưa được cấu hình trên server (thiếu GOOGLE_CLIENT_ID).'});
-  const verifyRes=await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(body.credential)}`);
-  if(!verifyRes.ok)return reply.code(401).send({error:'Token Google không hợp lệ hoặc đã hết hạn.'});
-  const payload=await verifyRes.json() as {aud?:string;sub?:string;email?:string;email_verified?:string;name?:string;picture?:string};
-  if(payload.aud!==clientId||!payload.sub||!payload.email||payload.email_verified!=='true'){
-   return reply.code(401).send({error:'Xác thực Google thất bại (sai Client ID hoặc email chưa xác minh).'});
+  const payload=await verifyGoogleIdToken(body.credential,clientId);
+  if(!payload||!payload.sub||!payload.email){
+   return reply.code(401).send({error:'Xác thực Google thất bại (chữ ký không hợp lệ, hết hạn, sai Client ID hoặc email chưa xác minh).'});
   }
   const email=payload.email.toLowerCase();
-  const avatarUrl=String(payload.picture||'');
+  const rawPic=String(payload.picture||'');
+  const avatarUrl=isSafeAvatarValue(rawPic)?rawPic:'';
   const existing=await db.query('SELECT id,email,google_sub,avatar_url,bio,banner_color,theme,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
   let accountId:string;
   let profileId:string;
@@ -345,7 +459,7 @@ app.put('/api/account',async(req,reply)=>{
   const body=z.object({
    displayName:z.string().trim().min(1).max(60).optional(),
    bio:z.string().max(240).optional(),
-   avatarUrl:z.string().trim().max(250_000).refine(v=>!v||/^https?:\/\//i.test(v)||/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(v),'Ảnh avatar không hợp lệ (hỗ trợ tải ảnh từ máy hoặc link http/https).').optional(),
+   avatarUrl:z.string().trim().max(250_000).refine(isSafeAvatarValue,'Ảnh avatar không hợp lệ (chỉ hỗ trợ ảnh PNG/JPEG/WebP tải từ máy hoặc link HTTPS).').optional(),
    bannerColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
    theme:z.enum(['dark','light','bauhaus','washi','matcha']).optional(),
    currentPassword:z.string().max(120).optional(),
@@ -369,6 +483,11 @@ app.put('/api/account',async(req,reply)=>{
     }
    }
    await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4,password_hash=$5 WHERE id=$6',[nextBio,nextAvatar,nextBanner,nextTheme,hashPassword(body.newPassword),acc.id]);
+   // Revoke all other active sessions for this account on password change
+   const currentTokenHash=String((req as any).tokenHash||'');
+   if(currentTokenHash){
+    await db.query('DELETE FROM user_sessions WHERE account_id=$1 AND token_hash<>$2',[acc.id,currentTokenHash]);
+   }
    nextHasPassword=true;
   }else{
    await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4 WHERE id=$5',[nextBio,nextAvatar,nextBanner,nextTheme,acc.id]);
