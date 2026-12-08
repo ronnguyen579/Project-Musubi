@@ -162,8 +162,8 @@ const TOURS: Record<TourAppId, StepDef[]> = {
       selector: '[data-tour="subnav-group"]',
       preferredSide: 'right',
       sfx: 'ドーン!',
-      title: '3 Không Gian Của YomiMatch',
-      body: 'YomiMatch chuyển hóa Anime DNA của bạn sang Manga & Light Novel với 3 chế độ ở thanh trái: Swipe & Blind Hook (lướt thẻ không spoiler), Catalog & Graph (đồ thị chuyển thể + đề xuất cộng đồng) và Reading List.',
+      title: '2 Không Gian Của YomiMatch',
+      body: 'YomiMatch chuyển hóa Anime DNA của bạn sang Manga & Light Novel với 2 chế độ ở thanh trái: Swipe & Blind Hook (lướt thẻ không spoiler) và Catalog & Graph (đồ thị chuyển thể + đề xuất cộng đồng). Mục đã lưu nằm ngay trong Account Profile → My Library.',
       waitMode: 'none',
     },
     {
@@ -239,8 +239,8 @@ const TOURS: Record<TourAppId, StepDef[]> = {
       selector: '[data-tour="subnav-group"]',
       preferredSide: 'right',
       sfx: 'ドーン!',
-      title: '3 Chế Độ Nghe Nhạc OtoMatch',
-      body: 'OtoMatch gợi ý nhạc Nhật / OST / J-Rock / City Pop hợp Anime DNA qua 3 chế độ: Sonic Orbit (đĩa xoay chuyển nhịp), Track Catalog (kho bài hát) và Session Tape (lịch sử phiên nghe).',
+      title: '2 Chế Độ Nghe Nhạc OtoMatch',
+      body: 'OtoMatch gợi ý nhạc Nhật / OST / J-Rock / City Pop hợp Anime DNA qua 2 chế độ: Sonic Orbit (đĩa xoay chuyển nhịp) và Track Catalog (kho bài hát). Toàn bộ bài đã lưu nằm trong Account Profile → My Library → Âm Nhạc.',
       waitMode: 'none',
     },
     {
@@ -305,8 +305,8 @@ const TOURS: Record<TourAppId, StepDef[]> = {
       selector: '[data-tour="subnav-group"]',
       preferredSide: 'right',
       sfx: 'ドーン!',
-      title: '3 Khu Vực Visual Novel Console',
-      body: 'PlayMatch kết nối dữ liệu thật từ VNDB với 3 khu vực: Interactive Console (sân khấu CG 16:9 + bộ lọc), Niche Shelves (kệ tuyển chọn theo chủ đề) và Saved & Played.',
+      title: '2 Khu Vực Visual Novel Console',
+      body: 'PlayMatch kết nối dữ liệu thật từ VNDB với 2 khu vực: Interactive Console (sân khấu CG 16:9 + bộ lọc) và Niche Shelves (kệ tuyển chọn theo chủ đề). Các VN bạn lưu nằm trong Account Profile → My Library → Visual Novel.',
       waitMode: 'none',
     },
     {

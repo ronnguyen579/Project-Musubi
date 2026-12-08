@@ -205,11 +205,11 @@ function parseHashRoute(): {
       defaults.tab = rawSub;
     } else if (rawApp === 'account' && (rawSub === 'library' || rawSub === 'preferences')) {
       defaults.accountTab = rawSub;
-    } else if (rawApp === 'yomi' && (rawSub === 'swipe' || rawSub === 'catalog' || rawSub === 'saved')) {
+    } else if (rawApp === 'yomi' && (rawSub === 'swipe' || rawSub === 'catalog')) {
       defaults.yomiTab = rawSub;
-    } else if (rawApp === 'oto' && (rawSub === 'orbit' || rawSub === 'catalog' || rawSub === 'mixtape')) {
+    } else if (rawApp === 'oto' && (rawSub === 'orbit' || rawSub === 'catalog')) {
       defaults.otoTab = rawSub;
-    } else if (rawApp === 'play' && (rawSub === 'discover' || rawSub === 'shelves' || rawSub === 'saved')) {
+    } else if (rawApp === 'play' && (rawSub === 'discover' || rawSub === 'shelves')) {
       defaults.playTab = rawSub;
     } else if (rawApp === 'tabi' && (rawSub === 'streetview' || rawSub === 'map')) {
       defaults.tabiTab = rawSub;
@@ -1346,11 +1346,11 @@ function App() {
     if (app === 'animatch') {
       if (subTab === 'discover' || subTab === 'swipe' || subTab === 'benchmark') setTab(subTab);
     } else if (app === 'yomi') {
-      if (subTab === 'swipe' || subTab === 'catalog' || subTab === 'saved') setYomiTab(subTab);
+      if (subTab === 'swipe' || subTab === 'catalog') setYomiTab(subTab);
     } else if (app === 'oto') {
-      if (subTab === 'orbit' || subTab === 'catalog' || subTab === 'mixtape') setOtoTab(subTab);
+      if (subTab === 'orbit' || subTab === 'catalog') setOtoTab(subTab);
     } else if (app === 'play') {
-      if (subTab === 'discover' || subTab === 'shelves' || subTab === 'saved') setPlayTab(subTab);
+      if (subTab === 'discover' || subTab === 'shelves') setPlayTab(subTab);
     } else if (app === 'tabi') {
       if (subTab === 'streetview' || subTab === 'map') setTabiTab(subTab);
     } else if (app === 'account') {
@@ -1528,19 +1528,16 @@ function App() {
       ? [
           { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe & Blind Hook', active: yomiTab === 'swipe', onSelect: () => setYomiTab('swipe') },
           { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Catalog & Graph', active: yomiTab === 'catalog', onSelect: () => setYomiTab('catalog') },
-          { key: 'saved', icon: <BookmarkCheck size={16} strokeWidth={1.5} />, label: 'Reading List', active: yomiTab === 'saved', onSelect: () => setYomiTab('saved') },
         ]
       : activeApp === 'oto'
       ? [
           { key: 'orbit', icon: <Music size={16} strokeWidth={1.5} />, label: 'Sonic Orbit', active: otoTab === 'orbit', onSelect: () => setOtoTab('orbit') },
           { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Track Catalog', active: otoTab === 'catalog', onSelect: () => setOtoTab('catalog') },
-          { key: 'mixtape', icon: <Heart size={16} strokeWidth={1.5} />, label: 'Session Tape', active: otoTab === 'mixtape', onSelect: () => setOtoTab('mixtape') },
         ]
       : activeApp === 'play'
       ? [
           { key: 'discover', icon: <SlidersHorizontal size={16} strokeWidth={1.5} />, label: 'Interactive Console', active: playTab === 'discover', onSelect: () => setPlayTab('discover') },
           { key: 'shelves', icon: <Layers size={16} strokeWidth={1.5} />, label: 'Niche Shelves', active: playTab === 'shelves', onSelect: () => setPlayTab('shelves') },
-          { key: 'saved', icon: <BookmarkCheck size={16} strokeWidth={1.5} />, label: 'Saved & Played', active: playTab === 'saved', onSelect: () => setPlayTab('saved') },
         ]
       : [
           { key: 'streetview', icon: <Eye size={16} strokeWidth={1.5} />, label: '360° Street View', active: tabiTab === 'streetview', onSelect: () => setTabiTab('streetview') },

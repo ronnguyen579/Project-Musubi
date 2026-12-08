@@ -928,7 +928,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
  });
  const poolCacheKey = `pool:${input.profile.id}:${tasteSig}`;
  const exactCacheKey = JSON.stringify({
-  v: 6,
+  v: 7,
   s: [...seedIds].sort((a, b) => a - b),
   w: [...wantSeedIds].sort((a, b) => a - b),
   b: Math.floor(seenYomiIds.length / 10),
@@ -1029,17 +1029,68 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   if (seedIds.length > 0) relVars.seedIds = seedIds;
   if (wantSeedIds.length > 0) relVars.wantSeedIds = wantSeedIds;
 
-  // 2) Broad Genre/Theme/Format discovery pool excluding already-swiped & adaptation IDs
+  // 2) Broad Multi-Slice Manga + Light Novel discovery pool (Page 1 Top + Page 2 Deep + Direct Theme/Tag Slice)
   const excludeIds = [...new Set([...seenYomiIds, ...seedIds])].slice(-120);
+  const THEME_TO_ANILIST_TAG: Record<string, string> = {
+   'Time Travel': 'Time Manipulation',
+   'High Stakes Game': 'Gambling',
+   'Organized Crime': 'Yakuza',
+   'Reverse Harem': 'Male Harem',
+   'Magical Sex Shift': 'Gender Bending',
+   Medical: 'Medicine',
+   Gourmet: 'Food',
+   'Boys Love': "Boys' Love",
+   'Girls Love': 'Yuri',
+   Showbiz: 'Acting',
+   'Love Polygon': 'Love Triangle',
+   'Combat Sports': 'Martial Arts',
+   'Visual Arts': 'Drawing',
+   'Video Game': 'Video Games',
+  };
+  const queryTags = [...new Set(
+   [...yomiTopThemes, ...input.topThemes, ...input.topGenres]
+    .map(t => THEME_TO_ANILIST_TAG[t] || t)
+    .filter(Boolean),
+  )].slice(0, 6);
+
   const coldQuery = `query ($genres: [String], $isAdult: Boolean, $excludeIds: [Int]) {
-   manga: Page(page: 1, perPage: 20) {
+   manga: Page(page: 1, perPage: 35) {
     media(type: MANGA, format_in: [MANGA], genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [SCORE_DESC, POPULARITY_DESC]) {
      ${MANGA_FIELDS}
     }
    }
-   novels: Page(page: 1, perPage: 12) {
+   novels: Page(page: 1, perPage: 25) {
     media(type: MANGA, format_in: [NOVEL], genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [SCORE_DESC, POPULARITY_DESC]) {
      ${MANGA_FIELDS}
+    }
+   }
+  }`;
+  const coldDeepQuery = `query ($genres: [String], $isAdult: Boolean, $excludeIds: [Int]) {
+   mangaP2: Page(page: 2, perPage: 40) {
+    media(type: MANGA, format_in: [MANGA], genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [POPULARITY_DESC, SCORE_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
+   novelsP2: Page(page: 2, perPage: 30) {
+    media(type: MANGA, format_in: [NOVEL], genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [POPULARITY_DESC, SCORE_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
+   oneShots: Page(page: 1, perPage: 15) {
+    media(type: MANGA, format_in: [ONE_SHOT], genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [SCORE_DESC, POPULARITY_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
+  }`;
+  const themeQuery = `query ($tags: [String], $isAdult: Boolean, $excludeIds: [Int]) {
+   tagManga: Page(page: 1, perPage: 35) {
+    media(type: MANGA, format_in: [MANGA], tag_in: $tags, id_not_in: $excludeIds, isAdult: $isAdult, sort: [SCORE_DESC, POPULARITY_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
+   tagNovels: Page(page: 1, perPage: 25) {
+    media(type: MANGA, format_in: [NOVEL], tag_in: $tags, id_not_in: $excludeIds, isAdult: $isAdult, sort: [SCORE_DESC, POPULARITY_DESC]) {
+     ${MANGA_FIELDS_CORE}
     }
    }
   }`;
@@ -1048,15 +1099,24 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
    isAdult: Boolean(input.profile.nsfwEnabled) ? undefined : false,
    excludeIds: excludeIds.length ? excludeIds : undefined,
   };
+  const themeVars: Record<string, unknown> = {
+   tags: queryTags,
+   isAdult: Boolean(input.profile.nsfwEnabled) ? undefined : false,
+   excludeIds: excludeIds.length ? excludeIds : undefined,
+  };
 
-  // Run 2-Hop CF query and Broad Discovery query in parallel so one slow query never blocks the other
-  const [relSettled, coldSettled] = await Promise.allSettled([
+  // Run 2-Hop CF query + Multi-Slice Manga/LN Discovery queries in parallel
+  const [relSettled, coldSettled, deepSettled, themeSettled] = await Promise.allSettled([
    relQuery ? queryAniList(relQuery, relVars) : Promise.resolve(null),
    queryAniList(coldQuery, coldVars),
+   queryAniList(coldDeepQuery, coldVars),
+   queryTags.length > 0 ? queryAniList(themeQuery, themeVars) : Promise.resolve(null),
   ]);
 
   let relData = relSettled.status === 'fulfilled' ? relSettled.value : null;
   const coldData = coldSettled.status === 'fulfilled' ? coldSettled.value : null;
+  const deepData = deepSettled.status === 'fulfilled' ? deepSettled.value : null;
+  const themeData = themeSettled.status === 'fulfilled' ? themeSettled.value : null;
 
   // Lightweight Knowledge-Graph fallback if the 2-hop query hit AniList complexity/timeout
   if (!relData && seedIds.length > 0) {
@@ -1082,10 +1142,11 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
    }
   }
 
-  if (!relData && !coldData) {
+  if (!relData && !coldData && !deepData && !themeData) {
    const errReason =
     (relSettled.status === 'rejected' ? relSettled.reason : null) ||
-    (coldSettled.status === 'rejected' ? coldSettled.reason : null);
+    (coldSettled.status === 'rejected' ? coldSettled.reason : null) ||
+    (deepSettled.status === 'rejected' ? deepSettled.reason : null);
    throw errReason instanceof Error ? errReason : new Error(String(errReason || 'AniList unreachable'));
   }
 
@@ -1181,6 +1242,11 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   const rawCold = [
    ...(Array.isArray(coldData?.manga?.media) ? coldData.manga.media : []),
    ...(Array.isArray(coldData?.novels?.media) ? coldData.novels.media : []),
+   ...(Array.isArray(themeData?.tagManga?.media) ? themeData.tagManga.media : []),
+   ...(Array.isArray(themeData?.tagNovels?.media) ? themeData.tagNovels.media : []),
+   ...(Array.isArray(deepData?.mangaP2?.media) ? deepData.mangaP2.media : []),
+   ...(Array.isArray(deepData?.novelsP2?.media) ? deepData.novelsP2.media : []),
+   ...(Array.isArray(deepData?.oneShots?.media) ? deepData.oneShots.media : []),
   ];
   for (const m of rawCold) {
    const id = Number(m?.id);
@@ -1225,8 +1291,8 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   }
 
   const basePayload = {
-   adaptations: mergedAdaptations.slice(0, 30),
-   coldStart: mergedCold.slice(0, 80),
+   adaptations: mergedAdaptations.slice(0, 40),
+   coldStart: mergedCold.slice(0, 220),
   };
 
   if (db && (relData !== null || seedIds.length === 0) && (basePayload.adaptations.length > 0 || basePayload.coldStart.length > 0)) {

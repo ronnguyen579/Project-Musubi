@@ -70,7 +70,7 @@ const LENGTH_BUCKETS: Array<{ id: PlayLengthBucket; label: string }> = [
 
 const PAGE_STEP = 24;
 
-export type PlaySubTab = 'discover' | 'shelves' | 'saved';
+export type PlaySubTab = 'discover' | 'shelves';
 
 export function PlayMatchExperience({
   apiFetch,
@@ -119,7 +119,7 @@ export function PlayMatchExperience({
   const [vndbLookupBusy, setVndbLookupBusy] = useState(false);
   const [vndbImportingId, setVndbImportingId] = useState<number | null>(null);
 
-  // Active sub-view filter: 'discover' | 'shelves' | 'saved'
+  // Active sub-view filter: 'discover' | 'shelves'
   const [subTab, setSubTabState] = useState<PlaySubTab>(activeTab ?? 'discover');
   useEffect(() => {
     if (activeTab && activeTab !== subTab) {
@@ -509,9 +509,7 @@ export function PlayMatchExperience({
             <strong>
               {subTab === 'discover'
                 ? `Interactive Recommender (${interactive.items.length})`
-                : subTab === 'shelves'
-                ? `Niche Collections (${interactive.collections.length})`
-                : `Saved & Played VN (${data?.saved.length ?? 0})`}
+                : `Niche Collections (${interactive.collections.length})`}
             </strong>
           </div>
         ) : (
@@ -533,15 +531,6 @@ export function PlayMatchExperience({
               onClick={() => setSubTab('shelves')}
             >
               <Layers size={14} strokeWidth={1.5} /> Niche Collections thật ({interactive.collections.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subTab === 'saved'}
-              className={'play-subtab ' + (subTab === 'saved' ? 'active' : '')}
-              onClick={() => setSubTab('saved')}
-            >
-              <Heart size={14} strokeWidth={1.5} /> Thư viện VN ({data?.saved.length ?? 0})
             </button>
           </div>
         )}

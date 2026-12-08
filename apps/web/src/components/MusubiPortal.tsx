@@ -874,7 +874,7 @@ function YomiSwipeStage({
   );
 }
 
-export type YomiSubTab = 'swipe' | 'catalog' | 'saved';
+export type YomiSubTab = 'swipe' | 'catalog';
 
 export interface YomiExperienceProps {
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
@@ -955,7 +955,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
     async (item: YomiItem, action: YomiAction) => {
       const epoch = yomiEpochRef.current;
       swipedYomiIdsRef.current.add(item.id);
-      if (action === 'want') toast.success(`Đã lưu "${item.title}" vào Reading List`);
+      if (action === 'want') toast.success(`Đã lưu "${item.title}" vào My Library (Manga/LN)`);
       else if (action === 'read') toast.info(`Đã đánh dấu đã đọc "${item.title}"`);
 
       setData((prev) => {
@@ -1124,9 +1124,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
             <strong>
               {viewMode === 'swipe'
                 ? `Swipe & Blind Hook (${deck.length})`
-                : viewMode === 'catalog'
-                ? 'Catalog & Knowledge Graph'
-                : `Reading List (${data?.saved.length ?? 0})`}
+                : 'Catalog & Knowledge Graph'}
             </strong>
           </div>
         ) : (
@@ -1148,15 +1146,6 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
               onClick={() => setViewMode('catalog')}
             >
               <LayoutGrid size={14} strokeWidth={1.5} /> Catalog &amp; Knowledge Graph
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'saved'}
-              className={'yomi-vtab ' + (viewMode === 'saved' ? 'active' : '')}
-              onClick={() => setViewMode('saved')}
-            >
-              <BookmarkCheck size={14} strokeWidth={1.5} /> Reading List ({data?.saved.length ?? 0})
             </button>
           </div>
         )}
@@ -1195,31 +1184,6 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
             onOpenDetail={(item) => setSelectedItemId(item.id)}
           />
         </div>
-      ) : viewMode === 'saved' ? (
-        <section className="yomi-section">
-          <div className="yomi-section-head">
-            <div>
-              <h3>Danh sách đọc ({data?.saved.length ?? 0})</h3>
-              <p>Các bộ Manga &amp; Light Novel bạn đã chọn Muốn đọc hoặc Đã đọc (làm tín hiệu User-KNN).</p>
-            </div>
-          </div>
-          {(data?.saved ?? []).length > 0 ? (
-            <div className="saved-yomi-list">
-              {(data?.saved ?? []).map((s) => (
-                <div key={`${s.action}-${s.yomiId}`} className="saved-yomi-row">
-                  <span className={'yomi-format ' + (s.format === 'NOVEL' ? 'novel' : 'manga')}>
-                    {s.format === 'NOVEL' ? 'Light Novel' : 'Manga'}
-                  </span>
-                  <strong>{s.title}</strong>
-                  <span className="muted">{s.genres.slice(0, 3).join(' · ')}</span>
-                  <span className={'saved-status ' + s.action}>{s.action === 'want' ? 'Muốn đọc' : 'Đã đọc'}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="yomi-empty-note">Chưa có bộ nào trong Reading List. Hãy quẹt phải ở mục Swipe để lưu.</div>
-          )}
-        </section>
       ) : (
         <>
           <section className="yomi-section" data-tour="yomi-kg">
@@ -1374,7 +1338,7 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
     async (item: YomiItem, action: YomiAction) => {
       const epoch = yomiEpochRef.current;
       swipedYomiIdsRef.current.add(item.id);
-      if (action === 'want') toast.success(`Đã lưu "${item.title}" vào Reading List`);
+      if (action === 'want') toast.success(`Đã lưu "${item.title}" vào My Library (Manga/LN)`);
       else if (action === 'read') toast.info(`Đã đánh dấu đã đọc "${item.title}"`);
 
       setData((prev) => {

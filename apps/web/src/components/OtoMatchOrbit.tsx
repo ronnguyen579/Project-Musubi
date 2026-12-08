@@ -75,7 +75,7 @@ function formatSec(s: number): string {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-export type OtoSubTab = 'orbit' | 'catalog' | 'mixtape';
+export type OtoSubTab = 'orbit' | 'catalog';
 
 export function OtoMatchOrbit({
   apiFetch,
@@ -91,7 +91,7 @@ export function OtoMatchOrbit({
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [transitionMode, setTransitionMode] = useState<OtoTransitionMode>('wait');
   const [volume, setVolume] = useState(0.85);
-  const [linerTab, setLinerTab] = useState<'meaning' | 'lyrics' | 'mixtape'>(activeTab === 'mixtape' ? 'mixtape' : 'meaning');
+  const [linerTab, setLinerTab] = useState<'meaning' | 'lyrics' | 'mixtape'>('meaning');
   const [showYoutube, setShowYoutube] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(activeTab === 'catalog');
 
@@ -99,12 +99,8 @@ export function OtoMatchOrbit({
     if (!activeTab) return;
     if (activeTab === 'catalog') {
       setCatalogOpen(true);
-    } else if (activeTab === 'mixtape') {
-      setCatalogOpen(false);
-      setLinerTab('mixtape');
     } else {
       setCatalogOpen(false);
-      setLinerTab((prev) => (prev === 'mixtape' ? 'meaning' : prev));
     }
   }, [activeTab]);
   const [catalogGenre, setCatalogGenre] = useState('');
@@ -826,7 +822,7 @@ export function OtoMatchOrbit({
                 onClick={() => {
                   const next = !catalogOpen;
                   setCatalogOpen(next);
-                  onTabChange?.(next ? 'catalog' : linerTab === 'mixtape' ? 'mixtape' : 'orbit');
+                  onTabChange?.(next ? 'catalog' : 'orbit');
                 }}
               >
                 <ListMusic size={14} strokeWidth={1.5} /> Kho ({allTracks.length})
@@ -916,7 +912,7 @@ export function OtoMatchOrbit({
                     className="quiet"
                     onClick={() => {
                       setCatalogOpen(false);
-                      onTabChange?.(linerTab === 'mixtape' ? 'mixtape' : 'orbit');
+                      onTabChange?.('orbit');
                     }}
                   >
                     <X size={13} /> Đóng
@@ -1035,7 +1031,6 @@ export function OtoMatchOrbit({
               className={'chip mini ' + (linerTab === 'mixtape' ? 'picked' : '')}
               onClick={() => {
                 setLinerTab('mixtape');
-                onTabChange?.('mixtape');
               }}
             >
               <Headphones size={12} /> Mixtape ({data?.saved.length ?? 0})
