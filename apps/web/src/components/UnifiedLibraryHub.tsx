@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { tr, useLanguage } from '../lib/i18n';
 import type { Anime } from '@animatch/shared';
 
 export type LibraryDomain = 'anime' | 'yomi' | 'oto' | 'play' | 'tabi';
@@ -106,6 +107,7 @@ export function UnifiedLibraryHub({
   onOpenDomainApp,
   busy = false,
 }: UnifiedLibraryHubProps) {
+  const lang = useLanguage();
   const [activeDomain, setActiveDomain] = useState<LibraryDomain>('anime');
   const [data, setData] = useState<UnifiedLibraryPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -327,7 +329,7 @@ export function UnifiedLibraryHub({
           </p>
         </div>
         <button type="button" className="quiet" onClick={() => void loadUnified()} disabled={loading}>
-          <RefreshCw size={13} strokeWidth={1.5} /> Làm mới
+          <RefreshCw size={13} strokeWidth={1.5} /> {tr(lang, 'lib.refresh')}
         </button>
       </div>
 
@@ -343,7 +345,7 @@ export function UnifiedLibraryHub({
             onClick={() => setActiveDomain(t.id)}
           >
             {t.icon}
-            <span>{t.label}</span>
+            <span>{tr(lang, `lib.domain.${t.id}`)}</span>
             <b>{domainCounts[t.id]}</b>
           </button>
         ))}
@@ -371,7 +373,7 @@ export function UnifiedLibraryHub({
               onClick={() => void runPickTonight(pickResult ? pickReroll + 1 : 0)}
             >
               <Sparkles size={14} strokeWidth={1.5} />
-              {pickBusy ? 'Đang chọn…' : pickResult ? 'Đổi gợi ý khác (Reroll)' : 'Pick 1 Tonight'}
+              {pickBusy ? tr(lang, 'lib.pickBusy') : pickResult ? tr(lang, 'lib.pickReroll') : tr(lang, 'lib.pickNow')}
             </button>
           </div>
         </div>
@@ -392,7 +394,7 @@ export function UnifiedLibraryHub({
                 </div>
                 {pickResult.anime && (
                   <button type="button" className="quiet" onClick={() => onInspectAnime(pickResult.anime!.id)}>
-                    Xem chi tiết
+                    {tr(lang, 'lib.viewDetails')}
                   </button>
                 )}
               </div>
@@ -414,10 +416,10 @@ export function UnifiedLibraryHub({
           <div className="lib-folders-head">
             <span>
               {activeDomain === 'oto' ? <ListMusic size={14} strokeWidth={1.5} /> : <FolderPlus size={14} strokeWidth={1.5} />}{' '}
-              {activeDomain === 'oto' ? 'Playlists của bạn' : 'Folders tùy chỉnh'}
+              {activeDomain === 'oto' ? tr(lang, 'lib.playlists') : tr(lang, 'lib.folders')}
             </span>
             <button type="button" className="quiet lib-mini-btn" onClick={() => setCreatingFolder((v) => !v)}>
-              <Plus size={13} strokeWidth={1.5} /> Tạo mới
+              <Plus size={13} strokeWidth={1.5} /> {tr(lang, 'lib.createNew')}
             </button>
           </div>
 

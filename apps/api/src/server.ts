@@ -144,6 +144,7 @@ await db.query("CREATE TABLE IF NOT EXISTS user_accounts (id UUID PRIMARY KEY, e
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#d94c3a'");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'dark'");
+await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'default'");
 await db.query("CREATE TABLE IF NOT EXISTS user_sessions (token_hash TEXT PRIMARY KEY, account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_library_folders (id UUID PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, domain TEXT NOT NULL CHECK (domain IN ('anime','yomi','play','tabi','oto')), name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '#d94c3a', position INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_library_folder_items (folder_id UUID NOT NULL REFERENCES user_library_folders(id) ON DELETE CASCADE, item_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', meta JSONB NOT NULL DEFAULT '{}'::jsonb, position INTEGER NOT NULL DEFAULT 0, added_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (folder_id, item_id))");
@@ -241,13 +242,13 @@ const getCachedProfile=async(tokenHash:string)=>{
  const now=Date.now();
  const hit=profileCache.get(tokenHash);
  if(hit&&hit.expiresAt>now)return hit;
- const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.excluded_genres,p.excluded_themes,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
+ const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.excluded_genres,p.excluded_themes,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,ua.language AS account_language,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
  let row:any=null;
- let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;theme:string;hasPassword:boolean}|null=null;
+ let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;theme:string;language:string;hasPassword:boolean}|null=null;
  if(sessionRes.rowCount){
   const r=sessionRes.rows[0];
   row=r;
-  account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',theme:r.account_theme||'dark',hasPassword:Boolean(r.account_has_password)};
+  account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',theme:r.account_theme||'dark',language:r.account_language||'default',hasPassword:Boolean(r.account_has_password)};
  }else{
   const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,excluded_genres,excluded_themes,nsfw_enabled,onboarding_completed,tutorial_completed FROM profiles WHERE token_hash=$1',[tokenHash]);
   if(!result.rowCount)return null;
@@ -319,21 +320,21 @@ app.post('/api/auth/register',async(req,reply)=>{
   await db.query('INSERT INTO user_accounts(id,email,password_hash,profile_id) VALUES ($1,$2,$3,$4)',[accountId,email,hashPassword(body.password),profileId]);
   const token=await createAccountSession(accountId,profileId);
   setSessionCookie(req,reply,token);
-  return reply.code(201).send({account:{id:accountId,email,avatarUrl:'',bio:'',bannerColor:'#d94c3a',theme:'dark',hasPassword:true},profileId});
+  return reply.code(201).send({account:{id:accountId,email,avatarUrl:'',bio:'',bannerColor:'#d94c3a',theme:'dark',language:'default',hasPassword:true},profileId});
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/login',async(req,reply)=>{
  try{
   const body=z.object({email:z.string().trim().email().max(160),password:z.string().min(1).max(120)}).parse(req.body||{});
   const email=body.email.toLowerCase();
-  const res=await db.query('SELECT id,email,password_hash,avatar_url,bio,banner_color,theme,profile_id FROM user_accounts WHERE email=$1',[email]);
+  const res=await db.query('SELECT id,email,password_hash,avatar_url,bio,banner_color,theme,language,profile_id FROM user_accounts WHERE email=$1',[email]);
   if(!res.rowCount)return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
   const acc=res.rows[0];
   if(!acc.password_hash)return reply.code(400).send({error:'Tài khoản này đăng ký bằng Google. Vui lòng chọn Đăng nhập với Google.'});
   if(!verifyPassword(body.password,acc.password_hash))return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
   const token=await createAccountSession(acc.id,acc.profile_id);
   setSessionCookie(req,reply,token);
-  return {account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',hasPassword:true},profileId:acc.profile_id};
+  return {account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',language:acc.language||'default',hasPassword:true},profileId:acc.profile_id};
  }catch(e){if(!err(reply,e))throw e}
 });
 // Cryptographic Google ID Token verification against Google's official JWKS (RS256)
@@ -407,12 +408,13 @@ app.post('/api/auth/google',async(req,reply)=>{
   const email=payload.email.toLowerCase();
   const rawPic=String(payload.picture||'');
   const avatarUrl=isSafeAvatarValue(rawPic)?rawPic:'';
-  const existing=await db.query('SELECT id,email,google_sub,avatar_url,bio,banner_color,theme,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
+  const existing=await db.query('SELECT id,email,google_sub,avatar_url,bio,banner_color,theme,language,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
   let accountId:string;
   let profileId:string;
   let bio='';
   let bannerColor='#d94c3a';
   let theme='dark';
+  let language='default';
   let hasPassword=false;
   let finalAvatar=avatarUrl;
   if(existing.rowCount){
@@ -422,6 +424,7 @@ app.post('/api/auth/google',async(req,reply)=>{
    bio=acc.bio||'';
    bannerColor=acc.banner_color||'#d94c3a';
    theme=acc.theme||'dark';
+   language=acc.language||'default';
    hasPassword=Boolean(acc.has_password);
    finalAvatar=acc.avatar_url||avatarUrl;
    if(!acc.google_sub||(!acc.avatar_url&&avatarUrl)){
@@ -439,7 +442,7 @@ app.post('/api/auth/google',async(req,reply)=>{
   }
   const token=await createAccountSession(accountId,profileId);
   setSessionCookie(req,reply,token);
-  return {account:{id:accountId,email,avatarUrl:finalAvatar,bio,bannerColor,theme,hasPassword},profileId};
+  return {account:{id:accountId,email,avatarUrl:finalAvatar,bio,bannerColor,theme,language,hasPassword},profileId};
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/logout',async(req,reply)=>{
@@ -462,6 +465,7 @@ app.put('/api/account',async(req,reply)=>{
    avatarUrl:z.string().trim().max(250_000).refine(isSafeAvatarValue,'Ảnh avatar không hợp lệ (chỉ hỗ trợ ảnh PNG/JPEG/WebP tải từ máy hoặc link HTTPS).').optional(),
    bannerColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
    theme:z.enum(['dark','light','bauhaus','washi','matcha']).optional(),
+   language:z.enum(['default','en','vi']).optional(),
    currentPassword:z.string().max(120).optional(),
    newPassword:z.string().min(6).max(120).optional(),
   }).parse(req.body||{});
@@ -473,6 +477,7 @@ app.put('/api/account',async(req,reply)=>{
   const nextAvatar=body.avatarUrl!==undefined?body.avatarUrl:acc.avatarUrl;
   const nextBanner=body.bannerColor!==undefined?body.bannerColor:acc.bannerColor;
   const nextTheme=body.theme!==undefined?body.theme:(acc.theme||'dark');
+  const nextLanguage=body.language!==undefined?body.language:(acc.language||'default');
   let nextHasPassword=acc.hasPassword;
   if(body.newPassword){
    const pwRes=await db.query('SELECT password_hash FROM user_accounts WHERE id=$1',[acc.id]);
@@ -482,7 +487,7 @@ app.put('/api/account',async(req,reply)=>{
      return reply.code(400).send({error:'Mật khẩu hiện tại không đúng.'});
     }
    }
-   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4,password_hash=$5 WHERE id=$6',[nextBio,nextAvatar,nextBanner,nextTheme,hashPassword(body.newPassword),acc.id]);
+   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4,language=$5,password_hash=$6 WHERE id=$7',[nextBio,nextAvatar,nextBanner,nextTheme,nextLanguage,hashPassword(body.newPassword),acc.id]);
    // Revoke all other active sessions for this account on password change
    const currentTokenHash=String((req as any).tokenHash||'');
    if(currentTokenHash){
@@ -490,10 +495,10 @@ app.put('/api/account',async(req,reply)=>{
    }
    nextHasPassword=true;
   }else{
-   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4 WHERE id=$5',[nextBio,nextAvatar,nextBanner,nextTheme,acc.id]);
+   await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4,language=$5 WHERE id=$6',[nextBio,nextAvatar,nextBanner,nextTheme,nextLanguage,acc.id]);
   }
   invalidateProfileCacheById(p.id);
-  return {account:{id:acc.id,email:acc.email,avatarUrl:nextAvatar,bio:nextBio,bannerColor:nextBanner,theme:nextTheme,hasPassword:nextHasPassword},displayName:body.displayName||p.displayName};
+  return {account:{id:acc.id,email:acc.email,avatarUrl:nextAvatar,bio:nextBio,bannerColor:nextBanner,theme:nextTheme,language:nextLanguage,hasPassword:nextHasPassword},displayName:body.displayName||p.displayName};
  }catch(e){if(!err(reply,e))throw e}
 });
 

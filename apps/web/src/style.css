@@ -1980,6 +1980,150 @@ p {
   color: var(--ink-primary);
 }
 
+.topbar-ver-badge {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Changelog Modal */
+.changelog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(6, 6, 10, 0.78);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.changelog-modal {
+  width: min(740px, 100%);
+  max-height: min(86vh, 780px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.changelog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.changelog-head h2 {
+  margin: 6px 0 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.1;
+  color: var(--ink-primary);
+}
+
+.changelog-close {
+  padding: 6px;
+}
+
+.changelog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.changelog-list {
+  overflow-y: auto;
+  padding: 18px 24px 24px;
+  display: grid;
+  gap: 14px;
+}
+
+.changelog-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  padding: 16px 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.changelog-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.changelog-ver {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+}
+
+.changelog-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.changelog-tag.tag-security {
+  border-color: var(--sem-positive);
+  color: var(--sem-positive);
+  background: transparent;
+}
+
+.changelog-tag.tag-data {
+  border-color: var(--sem-warm);
+  color: var(--sem-warm);
+  background: transparent;
+}
+
+.changelog-date {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.changelog-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.changelog-card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
 /* Avatar File Upload & Theme Cards in Account Preferences */
 .avatar-upload-row {
   display: flex;

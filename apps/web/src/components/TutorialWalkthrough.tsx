@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, GripHorizontal, Hand, Lock, Sparkles, Unlock, X } from 'lucide-react';
+import { tr, useLanguage } from '../lib/i18n';
 
 export type TourAppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
 
@@ -505,6 +506,7 @@ export function TutorialWalkthrough({
   onComplete,
   onCloseReplay,
 }: TutorialWalkthroughProps) {
+  const lang = useLanguage();
   // Lock tour to the exact app the user is currently on (never auto-jump to AniMatch!)
   const [tourApp] = useState<TourAppId>(activeApp);
   const steps = useMemo(() => TOURS[tourApp] ?? TOURS.animatch, [tourApp]);
@@ -905,7 +907,7 @@ export function TutorialWalkthrough({
           {actionAck ? (
             <div className="manga-action-pill is-done">
               <Check size={14} strokeWidth={2.4} />
-              <span>Đã nhận thao tác! Đang chuyển sang bước tiếp theo…</span>
+              <span>{tr(lang, 'tour.acked')}</span>
             </div>
           ) : current.actionHint && targetRect ? (
             <div className={'manga-action-pill ' + (nextDisabled ? 'is-waiting' : '')}>
@@ -942,13 +944,13 @@ export function TutorialWalkthrough({
               setStepIdx((s) => Math.max(0, s - 1));
             }}
           >
-            <ArrowLeft size={13} strokeWidth={2} /> Trước
+            <ArrowLeft size={13} strokeWidth={2} /> {tr(lang, 'tour.prev')}
           </button>
 
           <div className="manga-foot-right">
             {inAdvancedPhase && stepIdx < steps.length - 1 && (
               <button type="button" className="manga-btn skip" onClick={() => finishTour(false)}>
-                Bỏ qua nâng cao
+                {tr(lang, 'tour.skipAdv')}
               </button>
             )}
 
@@ -957,14 +959,14 @@ export function TutorialWalkthrough({
                 type="button"
                 className="manga-btn primary-ink"
                 disabled={nextDisabled}
-                title={nextDisabled ? 'Hãy thao tác trực tiếp vào vùng khoanh sáng để tiếp tục' : 'Bước tiếp theo'}
+                title={nextDisabled ? 'Hãy thao tác trực tiếp vào vùng khoanh sáng để tiếp tục' : tr(lang, 'tour.next')}
                 onClick={() => advanceStep()}
               >
-                {nextDisabled ? 'Chờ thao tác…' : 'Tiếp theo'} {!nextDisabled && <ArrowRight size={13} strokeWidth={2.2} />}
+                {nextDisabled ? tr(lang, 'tour.wait') : tr(lang, 'tour.next')} {!nextDisabled && <ArrowRight size={13} strokeWidth={2.2} />}
               </button>
             ) : (
               <button type="button" className="manga-btn primary-ink" onClick={() => finishTour(false)}>
-                <Check size={14} strokeWidth={2.4} /> Hoàn tất
+                <Check size={14} strokeWidth={2.4} /> {tr(lang, 'tour.done')}
               </button>
             )}
           </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { LogIn, Mail, Lock, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { tr, useLanguage } from '../lib/i18n';
 
 export type AccountInfo = {
   id: string;
@@ -10,6 +11,7 @@ export type AccountInfo = {
   bio?: string;
   bannerColor?: string;
   theme?: string;
+  language?: 'default' | 'en' | 'vi';
   hasPassword?: boolean;
 };
 
@@ -48,6 +50,7 @@ export function AuthModal({
   onClose,
   onSuccess,
 }: AuthModalProps) {
+  const lang = useLanguage();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -195,7 +198,7 @@ export function AuthModal({
       <div className="auth-modal-head">
         <div>
           <span className="auth-eyebrow">PROJECT MUSUBI · ACCOUNT</span>
-          <h2>{mode === 'login' ? 'Đăng nhập tài khoản' : 'Tạo tài khoản mới'}</h2>
+          <h2>{mode === 'login' ? tr(lang, 'auth.loginTitle') : tr(lang, 'auth.registerTitle')}</h2>
         </div>
         {!embedded && onClose && (
           <button type="button" className="auth-close-btn" onClick={onClose} aria-label="Đóng">
@@ -205,9 +208,9 @@ export function AuthModal({
       </div>
 
       <p className="auth-sub">
-        {mode === 'register' && hasAnonProgress
+        {mode === 'register' && hasAnonProgress && lang !== 'en'
           ? 'Tạo tài khoản để đồng bộ toàn bộ thư viện 5 phân hệ (Anime, Manga, VN, Địa điểm, Âm nhạc) và Playlist riêng trên mọi thiết bị.'
-          : 'Đăng nhập bằng Email/Mật khẩu hoặc Google để lưu hồ sơ, thư viện 5 phân hệ, Folder & Playlist cá nhân (không phụ thuộc localStorage).'}
+          : tr(lang, 'auth.modalSub')}
       </p>
 
       <div className="auth-mode-tabs" role="tablist">
@@ -221,7 +224,7 @@ export function AuthModal({
             setError('');
           }}
         >
-          <LogIn size={13} strokeWidth={1.5} /> Đăng nhập
+          <LogIn size={13} strokeWidth={1.5} /> {tr(lang, 'auth.tabLogin')}
         </button>
         <button
           type="button"
@@ -233,16 +236,16 @@ export function AuthModal({
             setError('');
           }}
         >
-          <UserPlus size={13} strokeWidth={1.5} /> Đăng ký
+          <UserPlus size={13} strokeWidth={1.5} /> {tr(lang, 'auth.tabRegister')}
         </button>
       </div>
 
       {googleClientId ? (
         <div className="auth-google-box">
           <div ref={googleBtnRef} className="auth-google-slot" />
-          {!googleReady && <small className="muted">Đang tải nút Google Sign-In…</small>}
+          {!googleReady && <small className="muted">Loading Google Sign-In…</small>}
           <div className="auth-divider">
-            <span>HOẶC DÙNG EMAIL</span>
+            <span>{tr(lang, 'auth.orEmail')}</span>
           </div>
         </div>
       ) : (
@@ -256,7 +259,7 @@ export function AuthModal({
       <form className="auth-form" onSubmit={handleSubmit}>
         {mode === 'register' && (
           <label className="auth-field">
-            <span>Tên hiển thị (tùy chọn)</span>
+            <span>{tr(lang, 'auth.displayName')}</span>
             <input
               type="text"
               maxLength={60}
@@ -281,14 +284,14 @@ export function AuthModal({
         </label>
         <label className="auth-field">
           <span>
-            <Lock size={12} strokeWidth={1.5} /> Mật khẩu
+            <Lock size={12} strokeWidth={1.5} /> {tr(lang, 'auth.password')}
           </span>
           <input
             type="password"
             required
             minLength={mode === 'register' ? 6 : 1}
             autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            placeholder={mode === 'register' ? 'Tối thiểu 6 ký tự' : 'Nhập mật khẩu'}
+            placeholder={mode === 'register' ? tr(lang, 'auth.passwordPlaceholderNew') : tr(lang, 'auth.passwordPlaceholder')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -297,7 +300,7 @@ export function AuthModal({
         {error && <div className="auth-error">{error}</div>}
 
         <button type="submit" className="primary auth-submit-btn" disabled={busy}>
-          {busy ? 'Đang xử lý…' : mode === 'login' ? 'Đăng nhập' : 'Đăng ký tài khoản'}
+          {busy ? tr(lang, 'auth.busy') : mode === 'login' ? tr(lang, 'auth.submitLogin') : tr(lang, 'auth.submitRegister')}
         </button>
       </form>
     </motion.div>

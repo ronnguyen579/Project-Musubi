@@ -39,6 +39,8 @@ import {
   Upload,
   PanelLeftClose,
   PanelLeftOpen,
+  Globe,
+  History,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -67,6 +69,8 @@ import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
 import { TutorialWalkthrough, type TourAppId } from './components/TutorialWalkthrough';
+import { ChangelogModal } from './components/ChangelogModal';
+import { LANGUAGE_OPTIONS, LanguageProvider, tr, type DisplayLanguage } from './lib/i18n';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
 import './style.css';
@@ -930,6 +934,8 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [theme, setTheme] = useState<ThemeId>('dark');
+  const [language, setLanguage] = useState<DisplayLanguage>('default');
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
   const [replayTutorial, setReplayTutorial] = useState(false);
@@ -941,12 +947,27 @@ function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = language === 'en' ? 'en' : 'vi';
+  }, [language]);
+
   const applyTheme = useCallback(
     async (nextTheme: ThemeId) => {
       setTheme(nextTheme);
       setAccount((prev) => (prev ? { ...prev, theme: nextTheme } : prev));
       try {
         await api('/api/account', { method: 'PUT', body: JSON.stringify({ theme: nextTheme }) });
+      } catch {}
+    },
+    []
+  );
+
+  const applyLanguage = useCallback(
+    async (nextLang: DisplayLanguage) => {
+      setLanguage(nextLang);
+      setAccount((prev) => (prev ? { ...prev, language: nextLang } : prev));
+      try {
+        await api('/api/account', { method: 'PUT', body: JSON.stringify({ language: nextLang }) });
       } catch {}
     },
     []
@@ -1035,6 +1056,10 @@ function App() {
       const serverTheme = p.account?.theme as ThemeId | undefined;
       if (serverTheme && THEME_OPTIONS.some((t) => t.id === serverTheme)) {
         setTheme(serverTheme);
+      }
+      const serverLang = p.account?.language as DisplayLanguage | undefined;
+      if (serverLang && LANGUAGE_OPTIONS.some((l) => l.id === serverLang)) {
+        setLanguage(serverLang);
       }
       setOnboardingCompleted(p.onboardingCompleted ?? true);
       setTutorialCompleted(p.tutorialCompleted ?? true);
@@ -1389,26 +1414,39 @@ function App() {
   }
   if (!profile)
     return (
+      <LanguageProvider language={language}>
       <MotionConfig reducedMotion="user">
         <GlobalApiProgressBar />
         <div className="auth-gate-screen">
           <header className="auth-gate-header">
             <Logo app="musubi" />
-            <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.12em' }}>
-              ANIMATCH · YOMIMATCH · OTOMATCH · PLAYMATCH · TABIMATCH
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.12em' }}>
+                ANIMATCH · YOMIMATCH · OTOMATCH · PLAYMATCH · TABIMATCH
+              </span>
+              <label className="topbar-theme-picker" title={tr(language, 'topbar.langTitle')}>
+                <Globe size={13} strokeWidth={1.6} />
+                <select
+                  aria-label={tr(language, 'topbar.langTitle')}
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as DisplayLanguage)}
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </header>
           <div className="auth-gate-grid">
             <div className="auth-gate-copy">
-              <span className="auth-eyebrow">PROJECT MUSUBI ECOSYSTEM</span>
+              <span className="auth-eyebrow">{tr(language, 'auth.badge')}</span>
               <h1>
-                One taste. <em>Five worlds.</em>
+                {tr(language, 'auth.headline')} <em>{tr(language, 'auth.headlineEm')}</em>
               </h1>
-              <p>
-                Đăng nhập hoặc đăng ký tài khoản để thiết lập Anime DNA, mở khóa 4 thế giới văn hóa Nhật Bản (Manga/Light Novel, Âm nhạc,
-                Visual Novel, Hành hương địa danh) và quản lý thư viện 5 phân hệ kèm <strong>Pick 1 Tonight</strong> &amp;{' '}
-                <strong>Folder / Playlist</strong> cá nhân.
-              </p>
+              <p>{tr(language, 'auth.sub')}</p>
               <div className="auth-gate-pills">
                 <span>HttpOnly Session Cookie</span>
                 <span>Google Sign-In</span>
@@ -1428,6 +1466,7 @@ function App() {
         </div>
         {toaster}
       </MotionConfig>
+      </LanguageProvider>
     );
   if (!onboardingCompleted)
     return (
@@ -1515,33 +1554,33 @@ function App() {
   const currentSidebarNav: Array<{ key: string; icon: React.ReactNode; label: string; active: boolean; onSelect: () => void }> =
     activeApp === 'animatch'
       ? [
-          { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: 'Discover', active: tab === 'discover', onSelect: () => setTab('discover') },
-          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe Mode', active: tab === 'swipe', onSelect: () => setTab('swipe') },
-          { key: 'benchmark', icon: <ChartColumn size={16} strokeWidth={1.5} />, label: 'Benchmark', active: tab === 'benchmark', onSelect: () => setTab('benchmark') },
+          { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: tr(language, 'nav.discover'), active: tab === 'discover', onSelect: () => setTab('discover') },
+          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: tr(language, 'nav.swipe'), active: tab === 'swipe', onSelect: () => setTab('swipe') },
+          { key: 'benchmark', icon: <ChartColumn size={16} strokeWidth={1.5} />, label: tr(language, 'nav.benchmark'), active: tab === 'benchmark', onSelect: () => setTab('benchmark') },
         ]
       : activeApp === 'account'
       ? [
-          { key: 'library', icon: <BookMarked size={16} strokeWidth={1.5} />, label: 'My Library', active: accountTab === 'library', onSelect: () => setAccountTab('library') },
-          { key: 'preferences', icon: <Settings2 size={16} strokeWidth={1.5} />, label: 'Preferences', active: accountTab === 'preferences', onSelect: () => setAccountTab('preferences') },
+          { key: 'library', icon: <BookMarked size={16} strokeWidth={1.5} />, label: tr(language, 'nav.library'), active: accountTab === 'library', onSelect: () => setAccountTab('library') },
+          { key: 'preferences', icon: <Settings2 size={16} strokeWidth={1.5} />, label: tr(language, 'nav.preferences'), active: accountTab === 'preferences', onSelect: () => setAccountTab('preferences') },
         ]
       : activeApp === 'yomi'
       ? [
-          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: 'Swipe & Blind Hook', active: yomiTab === 'swipe', onSelect: () => setYomiTab('swipe') },
-          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Catalog & Graph', active: yomiTab === 'catalog', onSelect: () => setYomiTab('catalog') },
+          { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: tr(language, 'nav.yomi.swipe'), active: yomiTab === 'swipe', onSelect: () => setYomiTab('swipe') },
+          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: tr(language, 'nav.yomi.catalog'), active: yomiTab === 'catalog', onSelect: () => setYomiTab('catalog') },
         ]
       : activeApp === 'oto'
       ? [
-          { key: 'orbit', icon: <Music size={16} strokeWidth={1.5} />, label: 'Sonic Orbit', active: otoTab === 'orbit', onSelect: () => setOtoTab('orbit') },
-          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: 'Track Catalog', active: otoTab === 'catalog', onSelect: () => setOtoTab('catalog') },
+          { key: 'orbit', icon: <Music size={16} strokeWidth={1.5} />, label: tr(language, 'nav.oto.orbit'), active: otoTab === 'orbit', onSelect: () => setOtoTab('orbit') },
+          { key: 'catalog', icon: <LayoutGrid size={16} strokeWidth={1.5} />, label: tr(language, 'nav.oto.catalog'), active: otoTab === 'catalog', onSelect: () => setOtoTab('catalog') },
         ]
       : activeApp === 'play'
       ? [
-          { key: 'discover', icon: <SlidersHorizontal size={16} strokeWidth={1.5} />, label: 'Interactive Console', active: playTab === 'discover', onSelect: () => setPlayTab('discover') },
-          { key: 'shelves', icon: <Layers size={16} strokeWidth={1.5} />, label: 'Niche Shelves', active: playTab === 'shelves', onSelect: () => setPlayTab('shelves') },
+          { key: 'discover', icon: <SlidersHorizontal size={16} strokeWidth={1.5} />, label: tr(language, 'nav.play.discover'), active: playTab === 'discover', onSelect: () => setPlayTab('discover') },
+          { key: 'shelves', icon: <Layers size={16} strokeWidth={1.5} />, label: tr(language, 'nav.play.shelves'), active: playTab === 'shelves', onSelect: () => setPlayTab('shelves') },
         ]
       : [
-          { key: 'streetview', icon: <Eye size={16} strokeWidth={1.5} />, label: '360° Street View', active: tabiTab === 'streetview', onSelect: () => setTabiTab('streetview') },
-          { key: 'map', icon: <MapPin size={16} strokeWidth={1.5} />, label: 'Pilgrimage Map', active: tabiTab === 'map', onSelect: () => setTabiTab('map') },
+          { key: 'streetview', icon: <Eye size={16} strokeWidth={1.5} />, label: tr(language, 'nav.tabi.streetview'), active: tabiTab === 'streetview', onSelect: () => setTabiTab('streetview') },
+          { key: 'map', icon: <MapPin size={16} strokeWidth={1.5} />, label: tr(language, 'nav.tabi.map'), active: tabiTab === 'map', onSelect: () => setTabiTab('map') },
         ];
 
   const handleSelectHome = () => {
@@ -1554,6 +1593,7 @@ function App() {
   };
 
   return (
+    <LanguageProvider language={language}>
     <MotionConfig reducedMotion="user">
       <GlobalApiProgressBar />
       <div className="layout">
@@ -1564,8 +1604,8 @@ function App() {
               type="button"
               className="sidebar-collapse-btn"
               onClick={() => setSidebarCollapsed((prev) => !prev)}
-              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+              title={sidebarCollapsed ? tr(language, 'sidebar.expand') : tr(language, 'sidebar.collapse')}
+              aria-label={sidebarCollapsed ? tr(language, 'sidebar.expand') : tr(language, 'sidebar.collapse')}
             >
               {sidebarCollapsed ? <PanelLeftOpen size={15} strokeWidth={1.6} /> : <PanelLeftClose size={15} strokeWidth={1.6} />}
             </button>
@@ -1601,7 +1641,7 @@ function App() {
           </div>
 
           <div className="sidebar-apps-block" data-tour="musubi-suite">
-            <div className="sidebar-section-label">MUSUBI SUITE</div>
+            <div className="sidebar-section-label">{tr(language, 'suite.label')}</div>
             <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
               {appSuite.map(([appId, icon, label]) => {
                 const isLocked = appId !== 'animatch' && !hasLikedAnime;
@@ -1637,15 +1677,15 @@ function App() {
             <div className="sidebar-stats">
               <div>
                 <b>{history.length}</b>
-                <span>SWIPES</span>
+                <span>{tr(language, 'sidebar.swipes')}</span>
               </div>
               <div>
                 <b>{library?.liked?.length ?? 0}</b>
-                <span>LIKED</span>
+                <span>{tr(language, 'sidebar.liked')}</span>
               </div>
               <div>
                 <b>{library?.watchlist?.length ?? 0}</b>
-                <span>SAVED</span>
+                <span>{tr(language, 'sidebar.saved')}</span>
               </div>
             </div>
             <button
@@ -1665,7 +1705,7 @@ function App() {
               )}
               <div>
                 <b>{profile.displayName}</b>
-                <small>ACCOUNT PROFILE</small>
+                <small>{tr(language, 'sidebar.accountProfile')}</small>
               </div>
               <ChevronRight size={15} strokeWidth={1.5} />
             </button>
@@ -1681,17 +1721,39 @@ function App() {
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
               <button
                 type="button"
+                className="quiet topbar-tour-btn"
+                onClick={() => setChangelogOpen(true)}
+                title={tr(language, 'topbar.changelogTitle')}
+              >
+                <History size={13} strokeWidth={1.6} /> {tr(language, 'topbar.changelog')} <em className="topbar-ver-badge">v1.0</em>
+              </button>
+              <button
+                type="button"
                 data-tour="topbar-help"
                 className="quiet topbar-tour-btn"
                 onClick={() => setReplayTutorial(true)}
-                title={`Hướng dẫn tương tác cho ${APP_META[activeApp].name}`}
+                title={tr(language, 'topbar.helpTitle')}
               >
-                <HelpCircle size={13} strokeWidth={1.6} /> Hướng dẫn
+                <HelpCircle size={13} strokeWidth={1.6} /> {tr(language, 'topbar.help')}
               </button>
-              <label className="topbar-theme-picker" data-tour="topbar-theme" title="Đổi giao diện Theme">
+              <label className="topbar-theme-picker" title={tr(language, 'topbar.langTitle')}>
+                <Globe size={13} strokeWidth={1.6} />
+                <select
+                  aria-label={tr(language, 'topbar.langTitle')}
+                  value={language}
+                  onChange={(e) => void applyLanguage(e.target.value as DisplayLanguage)}
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="topbar-theme-picker" data-tour="topbar-theme" title={tr(language, 'topbar.themeTitle')}>
                 <Palette size={13} strokeWidth={1.6} />
                 <select
-                  aria-label="Chọn Theme giao diện"
+                  aria-label={tr(language, 'topbar.themeTitle')}
                   value={theme}
                   onChange={(e) => void applyTheme(e.target.value as ThemeId)}
                 >
@@ -1720,8 +1782,8 @@ function App() {
                     )}
                     <span className="topbar-account-email">{profile.displayName}</span>
                   </button>
-                  <button type="button" className="quiet topbar-logout-btn" onClick={() => void handleLogout()} title="Đăng xuất">
-                    <LogOut size={12} strokeWidth={1.5} /> Thoát
+                  <button type="button" className="quiet topbar-logout-btn" onClick={() => void handleLogout()} title={tr(language, 'topbar.logout')}>
+                    <LogOut size={12} strokeWidth={1.5} /> {tr(language, 'topbar.logout')}
                   </button>
                 </div>
               ) : (
@@ -1729,9 +1791,9 @@ function App() {
                   type="button"
                   className="quiet topbar-login-btn"
                   onClick={() => setAuthModalMode('login')}
-                  title="Đăng ký / Đăng nhập để đồng bộ hồ sơ"
+                  title={tr(language, 'topbar.login')}
                 >
-                  <LogIn size={13} strokeWidth={1.5} /> Đăng nhập
+                  <LogIn size={13} strokeWidth={1.5} /> {tr(language, 'topbar.login')}
                 </button>
               )}
               <button
@@ -1743,7 +1805,7 @@ function App() {
                 title="Bật/tắt chế độ NSFW (18+)"
               >
                 <span className="nsfw-pill" />
-                <span>18+ NSFW {profile.nsfwEnabled ? 'ON' : 'OFF'}</span>
+                <span>{profile.nsfwEnabled ? tr(language, 'topbar.nsfwOn') : tr(language, 'topbar.nsfwOff')}</span>
               </button>
             </div>
           </div>
@@ -1781,6 +1843,8 @@ function App() {
                     account={account}
                     theme={theme}
                     onSelectTheme={applyTheme}
+                    language={language}
+                    onSelectLanguage={applyLanguage}
                     apiFetch={api}
                     options={options}
                     save={saveProfile}
@@ -1819,7 +1883,7 @@ function App() {
                       onInspect={(id) => setExpanded(id)}
                     />
                     <div className="section-head">
-                      <h2>Browse Anime</h2>
+                      <h2>{tr(language, 'discover.browse')}</h2>
                       <span className="section-count">
                         {catalogTotal.toLocaleString()} RESULTS{totalPages > 1 ? ` · PAGE ${catalogPage}/${totalPages}` : ''}
                       </span>
@@ -1828,28 +1892,28 @@ function App() {
                       <div className="filters-top">
                         <label className="filter-search">
                           <Search size={15} strokeWidth={1.5} />
-                          <input placeholder="Search anime titles..." value={search} onChange={(e) => setSearch(e.target.value)} />
+                          <input placeholder={tr(language, 'discover.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} />
                         </label>
                         <label className="filter-select compact">
                           <SlidersHorizontal size={14} strokeWidth={1.5} />
                           <select aria-label="Sort order" value={sortFilter} onChange={(e) => setSortFilter(e.target.value as SortOption)}>
-                            <option value="default">Catalog order</option>
-                            <option value="score">Top rated (★)</option>
-                            <option value="popular">Most popular</option>
-                            <option value="newest">Newest first</option>
-                            <option value="title">Title A → Z</option>
+                            <option value="default">{tr(language, 'discover.sortDefault')}</option>
+                            <option value="score">{tr(language, 'discover.sortScore')}</option>
+                            <option value="popular">{tr(language, 'discover.sortPopular')}</option>
+                            <option value="newest">{tr(language, 'discover.sortNewest')}</option>
+                            <option value="title">{tr(language, 'discover.sortTitle')}</option>
                           </select>
                         </label>
                         {hasActiveFilters && (
                           <button type="button" className="quiet clear-filters" onClick={clearDiscoverFilters}>
-                            <X size={14} strokeWidth={1.5} /> Reset
+                            <X size={14} strokeWidth={1.5} /> {tr(language, 'discover.reset')}
                           </button>
                         )}
                       </div>
                       <div className="filters-grid">
                         <label className="filter-select">
                           <select aria-label="Filter by genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
-                            <option value="">All genres &amp; sub-genres ({visibleGenres.length + popularSubGenres.length})</option>
+                            <option value="">{tr(language, 'discover.allGenres')} ({visibleGenres.length + popularSubGenres.length})</option>
                             <optgroup label="Core Genres">
                               {visibleGenres.map((g) => (
                                 <option key={'g:' + g} value={g}>
@@ -1872,7 +1936,7 @@ function App() {
                         </label>
                         <label className="filter-select">
                           <select aria-label="Filter by theme" value={themeFilter} onChange={(e) => setThemeFilter(e.target.value)}>
-                            <option value="">All themes ({visibleThemes.length})</option>
+                            <option value="">{tr(language, 'discover.allThemes')} ({visibleThemes.length})</option>
                             {(options.popularThemes?.length ?? 0) > 0 && (
                               <optgroup label="Popular Themes">
                                 {(options.popularThemes ?? []).slice(0, 24).map((t) => (
@@ -2062,6 +2126,9 @@ function App() {
           )}
         </AnimatePresence>
         <AnimatePresence>
+          {changelogOpen && <ChangelogModal lang={language} onClose={() => setChangelogOpen(false)} />}
+        </AnimatePresence>
+        <AnimatePresence>
           {(!tutorialCompleted || replayTutorial) && (
             <TutorialWalkthrough
               key={replayTutorial ? `replay-${activeApp}` : 'onboarding-tour'}
@@ -2079,6 +2146,7 @@ function App() {
         {toaster}
       </div>
     </MotionConfig>
+    </LanguageProvider>
   );
 }
 
@@ -2089,6 +2157,8 @@ function ProfileEditor({
   account,
   theme,
   onSelectTheme,
+  language,
+  onSelectLanguage,
   apiFetch,
   options,
   save,
@@ -2101,6 +2171,8 @@ function ProfileEditor({
   account: AccountInfo | null;
   theme: ThemeId;
   onSelectTheme: (t: ThemeId) => Promise<void>;
+  language: DisplayLanguage;
+  onSelectLanguage: (l: DisplayLanguage) => Promise<void>;
   apiFetch: <T>(path: string, opt?: RequestInit) => Promise<T>;
   options: OptionsData;
   save: (p: Profile) => void;
@@ -2217,8 +2289,8 @@ function ProfileEditor({
 
   return (
     <div className="preferences">
-      <h1>Account &amp; Taste Profile.</h1>
-      <p>Tùy chỉnh thông tin tài khoản cá nhân, đổi mật khẩu, và tinh chỉnh gu thưởng thức chung cho cả 5 phân hệ.</p>
+      <h1>{tr(language, 'prefs.title')}</h1>
+      <p>{tr(language, 'prefs.subtitle')}</p>
 
       {account && (
         <form className="account-profile-card" data-tour="account-avatar-upload" onSubmit={handleSaveAccount}>
@@ -2463,6 +2535,22 @@ function ProfileEditor({
         </p>
       </div>
 
+      <div className="pref-section-card">
+        <h3>DISPLAY LANGUAGE · NGÔN NGỮ HIỂN THỊ</h3>
+        <div className="chipset">
+          {LANGUAGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={'chip ' + (language === opt.id ? 'picked' : '')}
+              onClick={() => void onSelectLanguage(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="action-row">
         <button
           className="primary"
@@ -2483,10 +2571,10 @@ function ProfileEditor({
             })
           }
         >
-          Save preferences <Check size={15} strokeWidth={1.5} />
+          {tr(language, 'prefs.save')} <Check size={15} strokeWidth={1.5} />
         </button>
         <button type="button" className="quiet" onClick={onReplayTutorial}>
-          <Compass size={14} strokeWidth={1.5} /> Xem lại hướng dẫn (Tutorial)
+          <Compass size={14} strokeWidth={1.5} /> {tr(language, 'prefs.replayTour')}
         </button>
         <button
           className="quiet"
@@ -2494,7 +2582,7 @@ function ProfileEditor({
             if (confirm('Đăng xuất khỏi tài khoản trên trình duyệt này?')) logout();
           }}
         >
-          <LogOut size={14} strokeWidth={1.5} /> Đăng xuất
+          <LogOut size={14} strokeWidth={1.5} /> {tr(language, 'prefs.logout')}
         </button>
       </div>
     </div>
