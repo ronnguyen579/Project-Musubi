@@ -155,74 +155,78 @@ test('buildYomiAdaptationState builds live Yomi Radar and saved Reading List fro
 test('buildYomiBridge fetches 2-hop Community CF + Reader Reviews and falls back cleanly offline', async () => {
   const frieren = mkAnime({ id: 52991, title: 'Frieren' });
   const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls++;
-    if (calls === 1) {
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    const q = String(body.query || '');
+    if (q.includes('seeds: Page') && q.includes('idMal_in: $seedIds')) {
       return {
         ok: true,
         json: async () => ({
           data: {
-            a0: {
-              idMal: 52991,
-              relations: {
-                edges: [
-                  {
-                    relationType: 'SOURCE',
-                    node: {
-                      id: 118586,
-                      type: 'MANGA',
-                      format: 'MANGA',
-                      status: 'RELEASING',
-                      chapters: 138,
-                      volumes: 13,
-                      averageScore: 88,
-                      popularity: 95000,
-                      siteUrl: 'https://anilist.co/manga/118586',
-                      startDate: { year: 2020 },
-                      title: { romaji: 'Sousou no Frieren', english: "Frieren: Beyond Journey's End", native: '葬送のフリーレン' },
-                      genres: ['Adventure', 'Drama', 'Fantasy'],
-                      tags: [{ name: 'Magic', rank: 90, isMediaSpoiler: false, isGeneralSpoiler: false }],
-                      coverImage: { extraLarge: 'https://example.com/frieren-manga.jpg' },
-                      description: 'Original manga story.',
-                      reviews: {
-                        nodes: [
-                          { id: 501, summary: 'Deeply moving fantasy masterpiece.', score: 94, rating: 77, ratingAmount: 80, user: { name: 'Kuro' } },
-                        ],
-                      },
-                      recommendations: {
-                        nodes: [
-                          {
-                            rating: 192,
-                            mediaRecommendation: {
-                              id: 98263,
-                              type: 'MANGA',
-                              format: 'MANGA',
-                              status: 'RELEASING',
-                              chapters: 84,
-                              volumes: 13,
-                              averageScore: 87,
-                              popularity: 60000,
-                              siteUrl: 'https://anilist.co/manga/98263',
-                              startDate: { year: 2016 },
-                              title: { romaji: 'Tongari Boushi no Atelier', english: 'Witch Hat Atelier', native: 'とんがり帽子のアトリエ' },
-                              genres: ['Adventure', 'Drama', 'Fantasy'],
-                              tags: [{ name: 'Magic', rank: 92, isMediaSpoiler: false, isGeneralSpoiler: false }],
-                              coverImage: { extraLarge: 'https://example.com/wha.jpg' },
-                              description: 'Magic drawn with ink.',
-                              reviews: {
-                                nodes: [
-                                  { id: 502, summary: 'Breathtaking panel work and magic system.', score: 96, rating: 120, ratingAmount: 125, user: { name: 'InkFan' } },
-                                ],
-                              },
-                            },
+            seeds: {
+              media: [
+                {
+                  idMal: 52991,
+                  relations: {
+                    edges: [
+                      {
+                        relationType: 'SOURCE',
+                        node: {
+                          id: 118586,
+                          type: 'MANGA',
+                          format: 'MANGA',
+                          status: 'RELEASING',
+                          chapters: 138,
+                          volumes: 13,
+                          averageScore: 88,
+                          popularity: 95000,
+                          siteUrl: 'https://anilist.co/manga/118586',
+                          startDate: { year: 2020 },
+                          title: { romaji: 'Sousou no Frieren', english: "Frieren: Beyond Journey's End", native: '葬送のフリーレン' },
+                          genres: ['Adventure', 'Drama', 'Fantasy'],
+                          tags: [{ name: 'Magic', rank: 90, isMediaSpoiler: false, isGeneralSpoiler: false }],
+                          coverImage: { extraLarge: 'https://example.com/frieren-manga.jpg' },
+                          description: 'Original manga story.',
+                          reviews: {
+                            nodes: [
+                              { id: 501, summary: 'Deeply moving fantasy masterpiece.', score: 94, rating: 77, ratingAmount: 80, user: { name: 'Kuro' } },
+                            ],
                           },
-                        ],
+                          recommendations: {
+                            nodes: [
+                              {
+                                rating: 192,
+                                mediaRecommendation: {
+                                  id: 98263,
+                                  type: 'MANGA',
+                                  format: 'MANGA',
+                                  status: 'RELEASING',
+                                  chapters: 84,
+                                  volumes: 13,
+                                  averageScore: 87,
+                                  popularity: 60000,
+                                  siteUrl: 'https://anilist.co/manga/98263',
+                                  startDate: { year: 2016 },
+                                  title: { romaji: 'Tongari Boushi no Atelier', english: 'Witch Hat Atelier', native: 'とんがり帽子のアトリエ' },
+                                  genres: ['Adventure', 'Drama', 'Fantasy'],
+                                  tags: [{ name: 'Magic', rank: 92, isMediaSpoiler: false, isGeneralSpoiler: false }],
+                                  coverImage: { extraLarge: 'https://example.com/wha.jpg' },
+                                  description: 'Magic drawn with ink.',
+                                  reviews: {
+                                    nodes: [
+                                      { id: 502, summary: 'Breathtaking panel work and magic system.', score: 96, rating: 120, ratingAmount: 125, user: { name: 'InkFan' } },
+                                    ],
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
                       },
-                    },
+                    ],
                   },
-                ],
-              },
+                },
+              ],
             },
           },
         }),
@@ -230,7 +234,17 @@ test('buildYomiBridge fetches 2-hop Community CF + Reader Reviews and falls back
     }
     return {
       ok: true,
-      json: async () => ({ data: { manga: { media: [] }, novels: { media: [] } } }),
+      json: async () => ({
+        data: {
+          manga: { media: [] },
+          novels: { media: [] },
+          mangaP2: { media: [] },
+          novelsP2: { media: [] },
+          oneShots: { media: [] },
+          tagManga: { media: [] },
+          tagNovels: { media: [] },
+        },
+      }),
     } as Response;
   };
   try {
@@ -295,55 +309,75 @@ test('extractOfficialReadingLinks keeps only licensed JP -> EN platforms and blo
 
 test('buildYomiBridge expands new Community CF candidates directly from user Want swipes and excludes seen IDs', async () => {
   const originalFetch = globalThis.fetch;
-  let capturedQueries: string[] = [];
+  const capturedQueries: string[] = [];
   let capturedExcludeIds: number[] = [];
+  let capturedWantSeedIds: number[] = [];
   globalThis.fetch = async (_url, init) => {
-    const body = JSON.parse(String(init?.body));
-    capturedQueries.push(String(body.query || ''));
+    const body = JSON.parse(String(init?.body || '{}'));
+    const q = String(body.query || '');
+    capturedQueries.push(q);
     if (Array.isArray(body.variables?.excludeIds)) capturedExcludeIds = body.variables.excludeIds;
-    if (String(body.query).includes('y0: Media(id: 98263')) {
+    if (Array.isArray(body.variables?.wantSeedIds)) capturedWantSeedIds = body.variables.wantSeedIds;
+    if (q.includes('wants: Page') && q.includes('id_in: $wantSeedIds')) {
       return {
         ok: true,
         json: async () => ({
           data: {
-            y0: {
-              id: 98263,
-              title: { romaji: 'Witch Hat Atelier', english: 'Witch Hat Atelier' },
-              recommendations: {
-                nodes: [
-                  {
-                    rating: 115,
-                    mediaRecommendation: {
-                      id: 85135,
-                      type: 'MANGA',
-                      format: 'MANGA',
-                      status: 'FINISHED',
-                      chapters: 97,
-                      volumes: 14,
-                      averageScore: 86,
-                      popularity: 70000,
-                      siteUrl: 'https://anilist.co/manga/85135',
-                      startDate: { year: 2014 },
-                      title: { romaji: 'Dungeon Meshi', english: 'Delicious in Dungeon' },
-                      genres: ['Adventure', 'Comedy', 'Fantasy'],
-                      tags: [{ name: 'Magic', rank: 85, isMediaSpoiler: false, isGeneralSpoiler: false }],
-                      coverImage: { extraLarge: 'https://example.com/dm.jpg' },
-                      description: 'Cooking monsters inside a living dungeon.',
-                      externalLinks: [
-                        { site: 'BOOK☆WALKER', url: 'https://bookwalker.jp/series/123', type: 'INFO', language: 'Japanese', isDisabled: false },
-                        { site: 'Yen Press', url: 'https://yenpress.com/titles/dm', type: 'INFO', language: 'English', isDisabled: false },
-                      ],
-                      reviews: { nodes: [] },
-                    },
+            wants: {
+              media: [
+                {
+                  id: 98263,
+                  title: { romaji: 'Witch Hat Atelier', english: 'Witch Hat Atelier' },
+                  recommendations: {
+                    nodes: [
+                      {
+                        rating: 115,
+                        mediaRecommendation: {
+                          id: 85135,
+                          type: 'MANGA',
+                          format: 'MANGA',
+                          status: 'FINISHED',
+                          chapters: 97,
+                          volumes: 14,
+                          averageScore: 86,
+                          popularity: 70000,
+                          siteUrl: 'https://anilist.co/manga/85135',
+                          startDate: { year: 2014 },
+                          title: { romaji: 'Dungeon Meshi', english: 'Delicious in Dungeon' },
+                          genres: ['Adventure', 'Comedy', 'Fantasy'],
+                          tags: [{ name: 'Magic', rank: 85, isMediaSpoiler: false, isGeneralSpoiler: false }],
+                          coverImage: { extraLarge: 'https://example.com/dm.jpg' },
+                          description: 'Cooking monsters inside a living dungeon.',
+                          externalLinks: [
+                            { site: 'BOOK☆WALKER', url: 'https://bookwalker.jp/series/123', type: 'INFO', language: 'Japanese', isDisabled: false },
+                            { site: 'Yen Press', url: 'https://yenpress.com/titles/dm', type: 'INFO', language: 'English', isDisabled: false },
+                          ],
+                          reviews: { nodes: [] },
+                        },
+                      },
+                    ],
                   },
-                ],
-              },
+                },
+              ],
             },
           },
         }),
       } as Response;
     }
-    return { ok: true, json: async () => ({ data: { manga: { media: [] }, novels: { media: [] } } }) } as Response;
+    return {
+      ok: true,
+      json: async () => ({
+        data: {
+          manga: { media: [] },
+          novels: { media: [] },
+          mangaP2: { media: [] },
+          novelsP2: { media: [] },
+          oneShots: { media: [] },
+          tagManga: { media: [] },
+          tagNovels: { media: [] },
+        },
+      }),
+    } as Response;
   };
   try {
     const res = await buildYomiBridge(null, {
@@ -356,7 +390,8 @@ test('buildYomiBridge expands new Community CF candidates directly from user Wan
         { profileId: 'p-1', yomiId: 98263, action: 'want', format: 'MANGA', title: 'Witch Hat Atelier', genres: ['Fantasy'], themes: ['Magic'] },
       ],
     });
-    assert.ok(capturedQueries.some(q => q.includes('y0: Media(id: 98263')));
+    assert.ok(capturedQueries.some(q => q.includes('wants: Page') && q.includes('id_in: $wantSeedIds')));
+    assert.ok(capturedWantSeedIds.includes(98263));
     assert.ok(capturedExcludeIds.includes(98263));
     assert.equal(res.deck.length, 1);
     assert.equal(res.deck[0].id, 85135);
