@@ -69,7 +69,7 @@ import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
 import { TutorialWalkthrough, type TourAppId } from './components/TutorialWalkthrough';
-import { ChangelogModal } from './components/ChangelogModal';
+import { ChangelogPage } from './components/ChangelogModal';
 import { LANGUAGE_OPTIONS, LanguageProvider, tr, type DisplayLanguage } from './lib/i18n';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
@@ -118,7 +118,7 @@ async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
 
 type Tab = 'discover' | 'swipe' | 'benchmark';
 type AccountSubTab = 'library' | 'preferences';
-type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
+type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account' | 'changelog';
 type BrandId = AppId | 'musubi';
 type ThemeId = 'dark' | 'light' | 'bauhaus' | 'washi' | 'matcha';
 
@@ -174,6 +174,7 @@ const APP_META: Record<BrandId, { mark: string; name: string; subtitle: string; 
   play: { mark: '遊', name: 'PlayMatch', subtitle: 'VISUAL NOVEL CONSOLE', short: 'Chơi' },
   tabi: { mark: '旅', name: 'TabiMatch', subtitle: 'SEICHI JUNREI', short: 'Đi' },
   account: { mark: '◎', name: 'Account Profile', subtitle: 'LIBRARY & PREFERENCES', short: 'Account' },
+  changelog: { mark: '記', name: 'Changelog', subtitle: 'RELEASE NOTES', short: 'Updates' },
 };
 
 function parseHashRoute(): {
@@ -203,7 +204,15 @@ function parseHashRoute(): {
     defaults.accountTab = rawSub === 'profile' ? 'preferences' : 'library';
     return defaults;
   }
-  if (rawApp === 'animatch' || rawApp === 'yomi' || rawApp === 'oto' || rawApp === 'play' || rawApp === 'tabi' || rawApp === 'account') {
+  if (
+    rawApp === 'animatch' ||
+    rawApp === 'yomi' ||
+    rawApp === 'oto' ||
+    rawApp === 'play' ||
+    rawApp === 'tabi' ||
+    rawApp === 'account' ||
+    rawApp === 'changelog'
+  ) {
     defaults.app = rawApp;
     if (rawApp === 'animatch' && (rawSub === 'discover' || rawSub === 'swipe' || rawSub === 'benchmark')) {
       defaults.tab = rawSub;
@@ -935,7 +944,6 @@ function App() {
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [theme, setTheme] = useState<ThemeId>('dark');
   const [language, setLanguage] = useState<DisplayLanguage>('default');
-  const [changelogOpen, setChangelogOpen] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
   const [replayTutorial, setReplayTutorial] = useState(false);
@@ -996,6 +1004,8 @@ function App() {
       ? tab
       : activeApp === 'account'
       ? accountTab
+      : activeApp === 'changelog'
+      ? 'releases'
       : activeApp === 'yomi'
       ? yomiTab
       : activeApp === 'oto'
@@ -1340,32 +1350,6 @@ function App() {
     }
   };
 
-  const applyNsfwChange = (next: boolean) => {
-    if (!profile) return;
-    const stripGenres = (xs?: string[]) => (next ? xs ?? [] : (xs ?? []).filter((x) => !isNsfwTag(x)));
-    const stripThemes = (xs?: string[]) => (next ? xs ?? [] : (xs ?? []).filter((x) => !isNsfwTag(x) && !nsfwThemeSet.has(x)));
-    void saveProfile(
-      {
-        ...profile,
-        nsfwEnabled: next,
-        genres: stripGenres(profile.genres),
-        themes: stripThemes(profile.themes),
-        pastGenres: stripGenres(profile.pastGenres),
-        exploreGenres: stripGenres(profile.exploreGenres),
-      },
-      true
-    ).then(() => {
-      toast.info(next ? 'Đã bật 18+ NSFW Mode · Mở khóa Genres, Themes & Visual Radar 18+' : 'Đã tắt 18+ NSFW Mode');
-    });
-  };
-
-  const toggleNsfw = () => {
-    if (!profile || busy) return;
-    const next = !profile.nsfwEnabled;
-    if (next && !confirm('Cảnh báo nội dung 18+: Xác nhận bạn đủ 18 tuổi để bật NSFW Mode và nạp dữ liệu Hentai / Erotica / Ecchi?')) return;
-    applyNsfwChange(next);
-  };
-
   const handlePrepareTourSubTab = useCallback((app: TourAppId, subTab: string) => {
     // Only switch sub-tabs inside the SAME active app — never force-jump back to AniMatch!
     if (app === 'animatch') {
@@ -1533,7 +1517,7 @@ function App() {
         ].find((x) => x.id === expanded)
       : null;
 
-  const appSuite: [Exclude<AppId, 'account'>, React.ReactNode, string][] = [
+  const appSuite: [Exclude<AppId, 'account' | 'changelog'>, React.ReactNode, string][] = [
     ['animatch', <Tv size={15} strokeWidth={1.5} />, 'AniMatch'],
     ['yomi', <BookOpen size={15} strokeWidth={1.5} />, 'YomiMatch'],
     ['oto', <Music size={15} strokeWidth={1.5} />, 'OtoMatch'],
@@ -1541,7 +1525,7 @@ function App() {
     ['tabi', <MapPin size={15} strokeWidth={1.5} />, 'TabiMatch'],
   ];
 
-  const handleSwitchApp = (appId: Exclude<AppId, 'account'>) => {
+  const handleSwitchApp = (appId: Exclude<AppId, 'account' | 'changelog'>) => {
     if (appId !== 'animatch' && !hasLikedAnime) {
       toast.info('Hãy bấm Like ít nhất 1 bộ Anime ở Swipe Mode để tạo Anime DNA và mở khóa 4 thế giới Project Musubi!');
       setActiveApp('animatch');
@@ -1552,7 +1536,9 @@ function App() {
   };
 
   const currentSidebarNav: Array<{ key: string; icon: React.ReactNode; label: string; active: boolean; onSelect: () => void }> =
-    activeApp === 'animatch'
+    activeApp === 'changelog'
+      ? []
+      : activeApp === 'animatch'
       ? [
           { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: tr(language, 'nav.discover'), active: tab === 'discover', onSelect: () => setTab('discover') },
           { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: tr(language, 'nav.swipe'), active: tab === 'swipe', onSelect: () => setTab('swipe') },
@@ -1586,7 +1572,10 @@ function App() {
   const handleSelectHome = () => {
     if (activeApp === 'animatch') setTab('discover');
     else if (activeApp === 'account') setAccountTab('library');
-    else if (activeApp === 'yomi') setYomiTab('swipe');
+    else if (activeApp === 'changelog') {
+      setActiveApp('animatch');
+      setTab('discover');
+    } else if (activeApp === 'yomi') setYomiTab('swipe');
     else if (activeApp === 'oto') setOtoTab('orbit');
     else if (activeApp === 'play') setPlayTab('discover');
     else setTabiTab('streetview');
@@ -1611,34 +1600,36 @@ function App() {
             </button>
           </div>
 
-          <div className="sidebar-subnav-block" data-tour="subnav-group">
-            <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
-            <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
-              {currentSidebarNav.map((item) => (
-                <button
-                  key={`${activeApp}-${item.key}`}
-                  type="button"
-                  data-tour={`subnav-${activeApp}-${item.key}`}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={'nav-button ' + (item.active ? 'active' : '')}
-                  onClick={item.onSelect}
-                >
-                  <div className="nav-content">
-                    {item.icon}
-                    <span className="nav-label-text">{item.label}</span>
-                  </div>
-                  {item.active && (
-                    <motion.div
-                      layoutId="sidebar-nav-indicator"
-                      className="nav-indicator"
-                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    />
-                  )}
-                </button>
-              ))}
-            </nav>
-          </div>
+          {currentSidebarNav.length > 0 && (
+            <div className="sidebar-subnav-block" data-tour="subnav-group">
+              <div className="sidebar-section-label">{APP_META[activeApp].name.toUpperCase()}</div>
+              <nav aria-label={`Menu ${APP_META[activeApp].name}`}>
+                {currentSidebarNav.map((item) => (
+                  <button
+                    key={`${activeApp}-${item.key}`}
+                    type="button"
+                    data-tour={`subnav-${activeApp}-${item.key}`}
+                    aria-label={item.label}
+                    title={item.label}
+                    className={'nav-button ' + (item.active ? 'active' : '')}
+                    onClick={item.onSelect}
+                  >
+                    <div className="nav-content">
+                      {item.icon}
+                      <span className="nav-label-text">{item.label}</span>
+                    </div>
+                    {item.active && (
+                      <motion.div
+                        layoutId="sidebar-nav-indicator"
+                        className="nav-indicator"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                      />
+                    )}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
 
           <div className="sidebar-apps-block" data-tour="musubi-suite">
             <div className="sidebar-section-label">{tr(language, 'suite.label')}</div>
@@ -1672,6 +1663,30 @@ function App() {
                 );
               })}
             </div>
+          </div>
+
+          <div className="sidebar-updates-block">
+            <div className="sidebar-section-label">{tr(language, 'updates.label')}</div>
+            <button
+              type="button"
+              aria-current={activeApp === 'changelog' ? 'page' : undefined}
+              title={tr(language, 'topbar.changelogTitle')}
+              className={'nav-button app-switch-btn ' + (activeApp === 'changelog' ? 'active' : '')}
+              onClick={() => setActiveApp('changelog')}
+            >
+              <div className="nav-content">
+                <History size={15} strokeWidth={1.5} />
+                <span className="nav-label-text">{tr(language, 'nav.changelog')}</span>
+              </div>
+              <em className="sidebar-ver-badge">v1.0</em>
+              {activeApp === 'changelog' && (
+                <motion.div
+                  layoutId="sidebar-app-indicator"
+                  className="nav-indicator nav-indicator-musubi"
+                  transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                />
+              )}
+            </button>
           </div>
           <div className="sidebar-bottom">
             <div className="sidebar-stats">
@@ -1721,14 +1736,6 @@ function App() {
               <span className="topbar-mode">{modeLabel(profile.mode)}</span>
               <button
                 type="button"
-                className="quiet topbar-tour-btn"
-                onClick={() => setChangelogOpen(true)}
-                title={tr(language, 'topbar.changelogTitle')}
-              >
-                <History size={13} strokeWidth={1.6} /> {tr(language, 'topbar.changelog')} <em className="topbar-ver-badge">v1.0</em>
-              </button>
-              <button
-                type="button"
                 data-tour="topbar-help"
                 className="quiet topbar-tour-btn"
                 onClick={() => setReplayTutorial(true)}
@@ -1736,20 +1743,6 @@ function App() {
               >
                 <HelpCircle size={13} strokeWidth={1.6} /> {tr(language, 'topbar.help')}
               </button>
-              <label className="topbar-theme-picker" title={tr(language, 'topbar.langTitle')}>
-                <Globe size={13} strokeWidth={1.6} />
-                <select
-                  aria-label={tr(language, 'topbar.langTitle')}
-                  value={language}
-                  onChange={(e) => void applyLanguage(e.target.value as DisplayLanguage)}
-                >
-                  {LANGUAGE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <label className="topbar-theme-picker" data-tour="topbar-theme" title={tr(language, 'topbar.themeTitle')}>
                 <Palette size={13} strokeWidth={1.6} />
                 <select
@@ -1765,27 +1758,22 @@ function App() {
                 </select>
               </label>
               {account ? (
-                <div className="topbar-account">
-                  <button
-                    type="button"
-                    className="topbar-account-btn"
-                    onClick={() => {
-                      setActiveApp('account');
-                      setAccountTab('library');
-                    }}
-                    title="Mở Account Profile (My Library & Preferences)"
-                  >
-                    {account.avatarUrl ? (
-                      <img src={account.avatarUrl} alt="" className="topbar-account-avatar" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span className="topbar-account-dot" style={{ background: account.bannerColor || '#4ade80' }} />
-                    )}
-                    <span className="topbar-account-email">{profile.displayName}</span>
-                  </button>
-                  <button type="button" className="quiet topbar-logout-btn" onClick={() => void handleLogout()} title={tr(language, 'topbar.logout')}>
-                    <LogOut size={12} strokeWidth={1.5} /> {tr(language, 'topbar.logout')}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="topbar-account-btn"
+                  onClick={() => {
+                    setActiveApp('account');
+                    setAccountTab('library');
+                  }}
+                  title="Mở Account Profile (My Library & Preferences)"
+                >
+                  {account.avatarUrl ? (
+                    <img src={account.avatarUrl} alt="" className="topbar-account-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="topbar-account-dot" style={{ background: account.bannerColor || '#4ade80' }} />
+                  )}
+                  <span className="topbar-account-email">{profile.displayName}</span>
+                </button>
               ) : (
                 <button
                   type="button"
@@ -1796,17 +1784,20 @@ function App() {
                   <LogIn size={13} strokeWidth={1.5} /> {tr(language, 'topbar.login')}
                 </button>
               )}
-              <button
-                type="button"
-                className={'nsfw-toggle ' + (profile.nsfwEnabled ? 'on' : '')}
-                disabled={busy}
-                onClick={toggleNsfw}
-                aria-pressed={Boolean(profile.nsfwEnabled)}
-                title="Bật/tắt chế độ NSFW (18+)"
-              >
-                <span className="nsfw-pill" />
-                <span>{profile.nsfwEnabled ? tr(language, 'topbar.nsfwOn') : tr(language, 'topbar.nsfwOff')}</span>
-              </button>
+              <label className="topbar-theme-picker topbar-lang-picker" title={tr(language, 'topbar.langTitle')}>
+                <Globe size={13} strokeWidth={1.6} />
+                <select
+                  aria-label={tr(language, 'topbar.langTitle')}
+                  value={language}
+                  onChange={(e) => void applyLanguage(e.target.value as DisplayLanguage)}
+                >
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
 
@@ -1819,6 +1810,8 @@ function App() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               >
+                {activeApp === 'changelog' && <ChangelogPage lang={language} />}
+
                 {activeApp === 'account' && accountTab === 'library' && (
                   <UnifiedLibraryHub
                     apiFetch={api}
@@ -2126,13 +2119,10 @@ function App() {
           )}
         </AnimatePresence>
         <AnimatePresence>
-          {changelogOpen && <ChangelogModal lang={language} onClose={() => setChangelogOpen(false)} />}
-        </AnimatePresence>
-        <AnimatePresence>
           {(!tutorialCompleted || replayTutorial) && (
             <TutorialWalkthrough
               key={replayTutorial ? `replay-${activeApp}` : 'onboarding-tour'}
-              activeApp={replayTutorial ? activeApp : 'animatch'}
+              activeApp={replayTutorial ? (activeApp === 'changelog' ? 'animatch' : activeApp) : 'animatch'}
               activeSubTab={activeSubKey}
               hasLikedAnime={hasLikedAnime}
               likedCount={likedCount}

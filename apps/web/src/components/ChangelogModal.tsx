@@ -20,19 +20,19 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     version: 'v1.0.5',
     date: '08/12/2026',
     tag: 'feature',
-    titleVi: 'Đa ngôn ngữ hiển thị & Changelog trực tiếp',
-    titleEn: 'Display Language Switcher & Built-in Changelog',
+    titleVi: 'Đa ngôn ngữ toàn trang, Changelog trên Sidebar & Topbar tinh gọn',
+    titleEn: 'Full-App Language Switcher, Sidebar Changelog & Decluttered Topbar',
     itemsVi: [
-      'Thêm bộ chọn ngôn ngữ hiển thị ngay trên Topbar: Default (song ngữ biên tập gốc), English và Tiếng Việt, lưu đồng bộ theo tài khoản PostgreSQL.',
-      'Thêm mục Changelog trực tiếp trên web để theo dõi lịch sử nâng cấp tính năng, dữ liệu và bảo mật qua từng phiên bản.',
-      'Mở rộng kho Manga & Light Novel trong YomiMatch lên 3 lát cắt song song từ AniList (tối đa 220+ tác phẩm & 40 bản chuyển thể Knowledge Graph).',
-      'Loại bỏ các tab thư viện trùng lặp (Reading List, Session Tape, Saved & Played) để tập trung toàn bộ vào Account Profile → My Library.',
+      'Di chuyển bộ chọn ngôn ngữ hiển thị (Default / English / Tiếng Việt) sang góc trên cùng bên phải Topbar, đồng thời loại bỏ công tắc 18+ và nút Đăng xuất thừa trên Topbar (đã có trong Account Profile → Preferences).',
+      'Mở rộng bộ dịch English & Tiếng Việt áp dụng cho toàn bộ nội dung trong các tab, nút bấm, bộ lọc, modal và hướng dẫn (giữ nguyên tên tác phẩm gốc).',
+      'Chuyển mục Changelog thành trang riêng ngay dưới khối Musubi Suite trên thanh Sidebar dọc để theo dõi mọi cập nhật.',
+      'Mở rộng kho Manga & Light Novel trong YomiMatch lên 3 lát cắt song song từ AniList (tối đa 220+ tác phẩm & 40 bản chuyển thể Knowledge Graph) và dọn gọn các tab thư viện trùng lặp.',
     ],
     itemsEn: [
-      'Added a persistent Display Language selector in the Topbar (Default, English, Tiếng Việt) saved per account in PostgreSQL.',
-      'Added an in-app Changelog modal to track feature, data, UI/UX, and security updates across releases.',
-      'Expanded YomiMatch with 3 parallel AniList discovery slices (up to 220+ Manga/Light Novels and 40 Knowledge Graph adaptations).',
-      'Removed redundant per-app saved tabs in favor of the unified Account Profile → My Library hub.',
+      'Placed the Display Language selector (Default / English / Tiếng Việt) at the top-right of the Topbar and removed redundant 18+ NSFW & Sign Out buttons (available in Preferences).',
+      'Expanded English & Vietnamese translation across all in-page tabs, buttons, filters, modals, and tutorials while preserving original media titles.',
+      'Added a dedicated Changelog page right below Musubi Suite in the left Sidebar.',
+      'Expanded YomiMatch with 3 parallel AniList slices (up to 220+ Manga/Light Novels and 40 Knowledge Graph adaptations) and removed redundant saved tabs.',
     ],
   },
   {
@@ -109,12 +109,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
 ];
 
-export function ChangelogModal({
+function ChangelogContent({
   lang,
   onClose,
 }: {
   lang: DisplayLanguage;
-  onClose: () => void;
+  onClose?: () => void;
 }) {
   const [filter, setFilter] = useState<ChangelogCategory>('all');
   const isEn = lang === 'en';
@@ -132,7 +132,90 @@ export function ChangelogModal({
   };
 
   return (
-    <div className="changelog-backdrop" role="dialog" aria-modal="true" aria-label="Changelog" onClick={onClose}>
+    <>
+      <div className="changelog-head">
+        <div>
+          <span className="kicker">
+            <History size={12} strokeWidth={1.6} /> PROJECT MUSUBI · RELEASE NOTES
+          </span>
+          <h2>{isEn ? 'Changelog & Updates' : 'Nhật ký cập nhật (Changelog)'}</h2>
+          <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>
+            {isEn
+              ? 'Track every feature release, data enrichment, UI refinement, and security upgrade across Project Musubi.'
+              : 'Theo dõi toàn bộ tính năng mới, nâng cấp dữ liệu, tối ưu giao diện và cải tiến bảo mật của Project Musubi.'}
+          </p>
+        </div>
+        {onClose && (
+          <button type="button" className="quiet changelog-close" onClick={onClose} aria-label="Đóng">
+            <X size={16} strokeWidth={1.8} />
+          </button>
+        )}
+      </div>
+
+      <div className="changelog-filters" role="tablist" aria-label="Lọc loại cập nhật">
+        {(
+          [
+            ['all', isEn ? 'All' : 'Tất cả'],
+            ['feature', isEn ? 'Features' : 'Tính năng'],
+            ['data', isEn ? 'Data & Engine' : 'Dữ liệu'],
+            ['ui', isEn ? 'UI / UX' : 'Giao diện'],
+            ['security', isEn ? 'Security' : 'Bảo mật'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={filter === key}
+            className={'chip mini ' + (filter === key ? 'picked' : '')}
+            onClick={() => setFilter(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="changelog-list">
+        {visible.map((entry) => (
+          <article key={entry.version} className="changelog-card">
+            <div className="changelog-card-meta">
+              <span className="changelog-ver">{entry.version}</span>
+              <span className={`changelog-tag tag-${entry.tag}`}>
+                {badgeIcon(entry.tag)} {entry.tag.toUpperCase()}
+              </span>
+              <span className="changelog-date">{entry.date}</span>
+            </div>
+            <h3>{isEn ? entry.titleEn : entry.titleVi}</h3>
+            <ul>
+              {(isEn ? entry.itemsEn : entry.itemsVi).map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Dedicated full-page Changelog view rendered inside the main workspace. */
+export function ChangelogPage({ lang }: { lang: DisplayLanguage }) {
+  return (
+    <section className="changelog-page" data-no-auto-translate="true">
+      <ChangelogContent lang={lang} />
+    </section>
+  );
+}
+
+export function ChangelogModal({
+  lang,
+  onClose,
+}: {
+  lang: DisplayLanguage;
+  onClose: () => void;
+}) {
+  return (
+    <div className="changelog-backdrop" role="dialog" aria-modal="true" aria-label="Changelog" onClick={onClose} data-no-auto-translate="true">
       <motion.div
         className="changelog-modal"
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -141,60 +224,7 @@ export function ChangelogModal({
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="changelog-head">
-          <div>
-            <span className="kicker">
-              <History size={12} strokeWidth={1.6} /> PROJECT MUSUBI · RELEASE NOTES
-            </span>
-            <h2>{isEn ? 'Changelog & Updates' : 'Nhật ký cập nhật (Changelog)'}</h2>
-          </div>
-          <button type="button" className="quiet changelog-close" onClick={onClose} aria-label="Đóng">
-            <X size={16} strokeWidth={1.8} />
-          </button>
-        </div>
-
-        <div className="changelog-filters" role="tablist" aria-label="Lọc loại cập nhật">
-          {(
-            [
-              ['all', isEn ? 'All' : 'Tất cả'],
-              ['feature', isEn ? 'Features' : 'Tính năng'],
-              ['data', isEn ? 'Data & Engine' : 'Dữ liệu'],
-              ['ui', isEn ? 'UI / UX' : 'Giao diện'],
-              ['security', isEn ? 'Security' : 'Bảo mật'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={filter === key}
-              className={'chip mini ' + (filter === key ? 'picked' : '')}
-              onClick={() => setFilter(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="changelog-list">
-          {visible.map((entry) => (
-            <article key={entry.version} className="changelog-card">
-              <div className="changelog-card-meta">
-                <span className="changelog-ver">{entry.version}</span>
-                <span className={`changelog-tag tag-${entry.tag}`}>
-                  {badgeIcon(entry.tag)} {entry.tag.toUpperCase()}
-                </span>
-                <span className="changelog-date">{entry.date}</span>
-              </div>
-              <h3>{isEn ? entry.titleEn : entry.titleVi}</h3>
-              <ul>
-                {(isEn ? entry.itemsEn : entry.itemsVi).map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            </article>
-          ))}
-        </div>
+        <ChangelogContent lang={lang} onClose={onClose} />
       </motion.div>
     </div>
   );

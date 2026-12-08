@@ -553,6 +553,7 @@ p {
 .sidebar.is-collapsed .nav-button .nav-label-text,
 .sidebar.is-collapsed .sidebar-section-label,
 .sidebar.is-collapsed .app-lock-icon,
+.sidebar.is-collapsed .sidebar-ver-badge,
 .sidebar.is-collapsed .sidebar-stats,
 .sidebar.is-collapsed .profile-button > div:not(.avatar),
 .sidebar.is-collapsed .profile-button > svg {
@@ -716,6 +717,25 @@ p {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-updates-block {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-ver-badge {
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .sidebar-app-switcher {
@@ -1990,7 +2010,19 @@ p {
   color: var(--accent);
 }
 
-/* Changelog Modal */
+.topbar-lang-picker {
+  border-color: var(--border-hairline);
+}
+
+/* Changelog Page & Modal */
+.changelog-page {
+  max-width: 920px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
 .changelog-backdrop {
   position: fixed;
   inset: 0;
