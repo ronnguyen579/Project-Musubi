@@ -7,7 +7,8 @@ import pg from 'pg';
 import { createHash, createPublicKey, randomBytes, randomUUID, scryptSync, timingSafeEqual, verify as cryptoVerify } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS } from '@animatch/engine';
+import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS, synthesizeSeerExplanation } from '@animatch/engine';
+import { fetchAnimeReviewsForSeer } from './seerReviews.js';
 import {buildTitleIndex,datasetMissing,sequelHint,titlePrerequisites} from './franchiseGate.js';
 import type { Anime, Profile, Action, YomiAction, YomiFormat, YomiReview, PlayReview, PlayNicheCollection } from '@animatch/shared';
 import { z } from 'zod';
@@ -129,6 +130,7 @@ await db.query("ALTER TABLE IF EXISTS anime ADD COLUMN IF NOT EXISTS demographic
 await db.query("CREATE TABLE IF NOT EXISTS anilist_relation_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, relations JSONB NOT NULL DEFAULT '[]'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, mal_id INTEGER NOT NULL CHECK (mal_id>0), title TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(profile_id,mal_id))");
 await db.query("CREATE TABLE IF NOT EXISTS anime_media_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS anime_reviews_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, reviews JSONB NOT NULL DEFAULT '[]'::jsonb, source TEXT NOT NULL DEFAULT 'AniList', fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_cache (cache_key TEXT PRIMARY KEY, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_feedback (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), action TEXT NOT NULL CHECK (action IN ('want','pass','read')), format TEXT NOT NULL DEFAULT 'MANGA', title TEXT NOT NULL DEFAULT '', genres TEXT[] NOT NULL DEFAULT '{}', themes TEXT[] NOT NULL DEFAULT '{}', image_url TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_reviews (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), author_name TEXT NOT NULL DEFAULT 'Reader', score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 100), summary TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -588,6 +590,36 @@ app.get('/api/anime/:id/media',async(req,reply)=>{
  // Persist successful metadata so quota usage does not grow with number of users.
  if((media.trailerYoutubeId||media.source!=='dataset'||media.streamingLinks.length>0)&&(!process.env.YOUTUBE_API_KEY?.trim()||media.trailerSource==='YouTube search #1'))await db.query('INSERT INTO anime_media_cache (anime_id,payload,fetched_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (anime_id) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at',[id,JSON.stringify(media)]);
  return media;
+});
+app.get('/api/anime/:id/explain',async(req,reply)=>{
+ const id=Number((req.params as any).id),anime=engine.byId.get(id),p=getProfile(req);
+ if(!anime||(!p.nsfwEnabled&&isNsfwAnime(anime)))return reply.code(404).send({error:'Anime not found'});
+ const h=await history(p.id);
+ const scored=engine.scoreAndExplainAnime(id,p,h);
+ if(!scored)return reply.code(404).send({error:'Anime not found'});
+ let reviewSource='none';
+ let seer=synthesizeSeerExplanation([],scored.aspectDemand);
+ if(!isHentaiAnime(anime)){
+  const fetched=await fetchAnimeReviewsForSeer(db,id);
+  reviewSource=fetched.source;
+  if(fetched.reviews.length>0){
+   seer=synthesizeSeerExplanation(fetched.reviews,scored.aspectDemand,{
+    extraThemeTerms:[...anime.genres,...anime.themes],
+    targetPositive:scored.relevance>=-0.15,
+   });
+  }
+ }
+ return {
+  animeId:id,
+  matchPercent:scored.matchPercent,
+  relevance:scored.relevance,
+  denseVisualSim:scored.denseVisualSim,
+  engineExplanation:scored.explanation,
+  matchedTags:scored.matchedTags,
+  aspectDemand:scored.aspectDemand,
+  reviewSource,
+  seer,
+ };
 });
 app.get('/api/anime/:id',async(req,reply)=>{const id=Number((req.params as any).id);const item=engine.byId.get(id);const p=getProfile(req);if(!item||(!p.nsfwEnabled&&isNsfwAnime(item)))return reply.code(404).send({error:'Anime not found'});return item});
 // Strict franchise sequel gate: locked sequels are excluded BEFORE MMR so entry-level

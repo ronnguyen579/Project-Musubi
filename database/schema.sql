@@ -248,3 +248,10 @@ CREATE TABLE IF NOT EXISTS user_library_folder_items (
  added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  PRIMARY KEY (folder_id, item_id)
 );
+
+CREATE TABLE IF NOT EXISTS anime_reviews_cache (
+ anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE,
+ reviews JSONB NOT NULL DEFAULT '[]'::jsonb,
+ source TEXT NOT NULL DEFAULT 'AniList',
+ fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

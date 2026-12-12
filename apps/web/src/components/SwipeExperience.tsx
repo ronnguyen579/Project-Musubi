@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
-import { BookmarkPlus, Check, ChevronDown, ExternalLink, Eye, Heart, Play, RotateCcw, Star, Tv, X } from 'lucide-react';
+import { BookmarkPlus, Check, ChevronDown, ExternalLink, Eye, Heart, MessageSquareQuote, Play, RotateCcw, Sparkles, Star, Tv, X } from 'lucide-react';
 import { InlineConceptProgress } from './ConceptProgressBar';
 import { trackApiCall } from '../lib/apiProgress';
 import {
@@ -384,6 +384,40 @@ function StreamingChannels({
   );
 }
 
+type SeerSentencePick = {
+  text: string;
+  aspect: string;
+  aspectLabel: string;
+  author: string;
+  reviewId: string | number;
+  reviewScore: number | null;
+  source: string;
+  representativeness: number;
+};
+
+type AnimeExplainPayload = {
+  animeId: number;
+  matchPercent: number;
+  relevance: number;
+  denseVisualSim: number | null;
+  engineExplanation: string;
+  matchedTags: Array<{ name: string; kind: string; score: number }>;
+  reviewSource: string;
+  seer: {
+    sentences: SeerSentencePick[];
+    synthesizedText: string;
+    demandedAspects: string[];
+    coveredAspects: string[];
+    coverage: number;
+    reviewsUsed: number;
+    totalReviewsScanned: number;
+    totalSentencesScanned: number;
+    coherenceCost: number;
+    representativenessCost: number;
+    overallCost: number;
+  };
+};
+
 /** Full-viewport, architectural monograph detail sheet. */
 export function AnimeDetailScreen({
   anime,
@@ -400,6 +434,9 @@ export function AnimeDetailScreen({
 }) {
   const [media, setMedia] = useState<AnimeMedia | null>(null);
   const [mediaLoading, setMediaLoading] = useState(true);
+  const [explainData, setExplainData] = useState<AnimeExplainPayload | null>(null);
+  const [explainLoading, setExplainLoading] = useState(true);
+
   useEffect(() => {
     let live = true;
     setMedia(null);
@@ -413,6 +450,25 @@ export function AnimeDetailScreen({
       .catch(() => {})
       .finally(() => {
         if (live) setMediaLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [anime.id]);
+
+  useEffect(() => {
+    let live = true;
+    setExplainData(null);
+    setExplainLoading(true);
+    trackApiCall(`/api/anime/${anime.id}/explain`, () =>
+      fetch(`/api/anime/${anime.id}/explain`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : null))
+    )
+      .then((d) => {
+        if (live && d) setExplainData(d as AnimeExplainPayload);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setExplainLoading(false);
       });
     return () => {
       live = false;
@@ -501,8 +557,65 @@ export function AnimeDetailScreen({
         </div>
         <div className="anime-detail-sections">
           <section>
-            <h2>Lý do được đề xuất</h2>
-            <p>{explanation || 'Thông tin giải thích cá nhân hóa chưa có cho anime này.'}</p>
+            <div className="seer-section-head">
+              <h2>Lý do được đề xuất</h2>
+              {explainData && (
+                <span className="seer-match-pill">
+                  <Sparkles size={11} strokeWidth={1.7} /> {`${explainData.matchPercent}% MATCH`}
+                </span>
+              )}
+            </div>
+            <p className="seer-dna-summary">
+              {explainData?.engineExplanation ||
+                explanation ||
+                (explainLoading
+                  ? 'Đang tính toán độ tương thích với Taste DNA của bạn…'
+                  : 'Thông tin giải thích cá nhân hóa chưa có cho anime này.')}
+            </p>
+            {explainData && explainData.matchedTags.length > 0 && (
+              <div className="seer-matched-tags">
+                {explainData.matchedTags.map((t) => (
+                  <span key={`${t.kind}-${t.name}`} className="seer-matched-chip">
+                    <em>{t.kind}</em> {t.name}
+                  </span>
+                ))}
+              </div>
+            )}
+            {explainLoading && (
+              <div style={{ marginTop: 12 }}>
+                <InlineConceptProgress
+                  gerund="Synthesizing"
+                  caption="Đang tổng hợp lý do theo khía cạnh từ đánh giá thực tế (SEER-Greedy)…"
+                  compact
+                />
+              </div>
+            )}
+            {!explainLoading && explainData && explainData.seer.sentences.length > 0 && (
+              <div className="seer-explain-box">
+                <div className="seer-header-row">
+                  <span className="seer-kicker">
+                    <MessageSquareQuote size={13} strokeWidth={1.6} /> Tổng hợp từ đánh giá thực tế (SEER-Greedy · IJCAI-20)
+                  </span>
+                  <span className="seer-telemetry">
+                    {`${Math.round(explainData.seer.coverage * 100)}% COVERAGE · ${explainData.seer.reviewsUsed}/${explainData.seer.totalReviewsScanned} REVIEWS`}
+                  </span>
+                </div>
+                <div className="seer-quotes-list">
+                  {explainData.seer.sentences.map((s, idx) => (
+                    <blockquote key={`${s.reviewId}-${s.aspect}-${idx}`} className="seer-quote-card">
+                      <div className="seer-quote-top">
+                        <span className="seer-aspect-chip">{s.aspectLabel}</span>
+                        <span className="seer-quote-author">
+                          {s.author}
+                          {s.reviewScore !== null ? ` · ${s.reviewScore}/100` : ''} · {s.source}
+                        </span>
+                      </div>
+                      <p data-no-auto-translate="true">“{s.text}”</p>
+                    </blockquote>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
           <section>
             <h2>Synopsis</h2>
