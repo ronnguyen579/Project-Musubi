@@ -255,3 +255,11 @@ CREATE TABLE IF NOT EXISTS anime_reviews_cache (
  source TEXT NOT NULL DEFAULT 'AniList',
  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS media_characters_cache (
+ media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')),
+ external_id INTEGER NOT NULL,
+ payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+ fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY (media_type, external_id)
+);

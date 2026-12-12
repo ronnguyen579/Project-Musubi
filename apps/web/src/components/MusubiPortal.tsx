@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react';
 import { toast } from 'sonner';
 import { InlineConceptProgress } from './ConceptProgressBar';
+import { MediaCharactersSection } from './MediaCharactersSection';
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -412,6 +413,10 @@ function YomiDetailModal({
 
         <div className="yomi-modal-body">
           <CfBreakdownPanel cf={item.cf} />
+
+          <div className="yomi-modal-section">
+            <MediaCharactersSection mediaType="manga" externalId={item.id} synopsis={item.synopsis} compactHeading />
+          </div>
 
           <div className="yomi-modal-section">
             <h3>
