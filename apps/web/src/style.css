@@ -168,6 +168,66 @@
   color-scheme: dark;
 }
 
+/* Neo Brutalism (Bold Pop · Thick Ink Borders · Hard Zero-Blur Shadows) */
+:root[data-theme='brutalism'] {
+  --bg-canvas: #fffdf0;
+  --bg-surface: #ffffff;
+  --bg-elevated: #fff3b0;
+  --bg-hover: #ffe566;
+  --bg-scrim: rgba(13, 13, 13, 0.82);
+
+  --border-hairline: #0d0d0d;
+  --border-subtle: rgba(13, 13, 13, 0.32);
+  --border-strong: #0d0d0d;
+
+  --ink-primary: #0d0d0d;
+  --ink-secondary: #222222;
+  --ink-muted: #505050;
+
+  --accent: #ff2e63;
+  --accent-ink: #ffffff;
+  --accent-soft: #ffe0ea;
+  --accent-border: #0d0d0d;
+
+  --sem-positive: #15803d;
+  --sem-negative: #dc2626;
+  --sem-warm: #b45309;
+  --sem-nsfw: #d90429;
+  --sem-nsfw-ink: #ffffff;
+  --sem-nsfw-bg: #ff2e63;
+  color-scheme: light;
+}
+
+/* Manga Screentone (Printed Japanese Tankōbon · Ben-Day Halftone & Sumi Ink Panels) */
+:root[data-theme='manga'] {
+  --bg-canvas: #f7f5f0;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ece9e1;
+  --bg-hover: #e2dfd5;
+  --bg-scrim: rgba(11, 11, 11, 0.86);
+
+  --border-hairline: #0b0b0b;
+  --border-subtle: rgba(11, 11, 11, 0.28);
+  --border-strong: #0b0b0b;
+
+  --ink-primary: #0b0b0b;
+  --ink-secondary: #262626;
+  --ink-muted: #565656;
+
+  --accent: #d61f26;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(11, 11, 11, 0.08);
+  --accent-border: #0b0b0b;
+
+  --sem-positive: #0b0b0b;
+  --sem-negative: #b91c1c;
+  --sem-warm: #262626;
+  --sem-nsfw: #b91c1c;
+  --sem-nsfw-ink: #ffffff;
+  --sem-nsfw-bg: #d61f26;
+  color-scheme: light;
+}
+
 /* Bauhaus Architectural Signature Overrides */
 :root[data-theme='bauhaus'] .sidebar {
   border-right: 2px solid #141414;
@@ -7297,6 +7357,42 @@ main {
   --sem-warm: #e6be72;
 }
 
+:root[data-theme='brutalism'] .play-hero-canvas {
+  --bg-canvas: #121110;
+  --ink-primary: #ffffff;
+  --accent: #ffd60a;
+  --accent-ink: #0d0d0d;
+  --accent-soft: rgba(255, 214, 10, 0.2);
+  --accent-border: #ffd60a;
+  --sem-positive: #a3e635;
+  --sem-warm: #ffd60a;
+  border: 3px solid #0d0d0d;
+  box-shadow: 6px 6px 0 #0d0d0d;
+}
+:root[data-theme='brutalism'] .play-hero-canvas .play-badge-match {
+  background: #ff2e63;
+  color: #ffffff;
+  border: 2px solid #0d0d0d;
+}
+
+:root[data-theme='manga'] .play-hero-canvas {
+  --bg-canvas: #0b0b0b;
+  --ink-primary: #ffffff;
+  --accent: #ffffff;
+  --accent-ink: #0b0b0b;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --accent-border: #ffffff;
+  --sem-positive: #ffffff;
+  --sem-warm: #e5e5e5;
+  border: 3px solid #0b0b0b;
+  box-shadow: 6px 6px 0 #0b0b0b;
+}
+:root[data-theme='manga'] .play-hero-canvas .play-badge-match {
+  background: #d61f26;
+  color: #ffffff;
+  border: 2px solid #0b0b0b;
+}
+
 .play-hero-img {
   position: absolute;
   inset: 0;
@@ -10543,4 +10639,418 @@ main {
   font-size: 11.8px;
   line-height: 1.5;
   color: var(--ink-secondary);
+}
+
+
+/* =========================================================================
+   NEO BRUTALISM SIGNATURE OVERRIDES (Thick Black Outlines · Hard Shadows)
+   ========================================================================= */
+:root[data-theme='brutalism'] body {
+  background-color: #fffdf0;
+  background-image: radial-gradient(rgba(13, 13, 13, 0.1) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+:root[data-theme='brutalism'] .sidebar {
+  background: #fff6bf;
+  border-right: 3px solid #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .topbar {
+  background: #ffffff;
+  border-bottom: 3px solid #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .brand-mark {
+  background: #ff2e63;
+  color: #ffffff;
+  border: 2.5px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  font-weight: 800;
+}
+
+:root[data-theme='brutalism'] .sidebar-collapse-btn,
+:root[data-theme='brutalism'] .topbar-tour-btn,
+:root[data-theme='brutalism'] .topbar-theme-picker,
+:root[data-theme='brutalism'] .topbar-account-btn,
+:root[data-theme='brutalism'] .topbar-login-btn {
+  background: #ffffff;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  color: #0d0d0d;
+  font-weight: 700;
+}
+
+:root[data-theme='brutalism'] .nav-button.active,
+:root[data-theme='brutalism'] .app-switch-btn.active {
+  background: #ffd60a;
+  color: #0d0d0d;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  font-weight: 700;
+}
+
+:root[data-theme='brutalism'] .nav-indicator,
+:root[data-theme='brutalism'] .nav-indicator-musubi {
+  width: 5px;
+  background: #ff2e63;
+}
+
+:root[data-theme='brutalism'] button.primary,
+:root[data-theme='brutalism'] .musubi-primary-btn {
+  background: #ff2e63;
+  color: #ffffff;
+  border: 2.5px solid #0d0d0d;
+  box-shadow: 4px 4px 0 #0d0d0d;
+  font-weight: 700;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+:root[data-theme='brutalism'] button.primary:hover,
+:root[data-theme='brutalism'] .musubi-primary-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] button.primary:active,
+:root[data-theme='brutalism'] .musubi-primary-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] button.quiet {
+  background: #ffffff;
+  color: #0d0d0d;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  font-weight: 600;
+}
+
+:root[data-theme='brutalism'] button.quiet:hover {
+  background: #a3e635;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .chip {
+  background: #ffffff;
+  color: #0d0d0d;
+  border: 2px solid #0d0d0d;
+  box-shadow: 2px 2px 0 #0d0d0d;
+  font-weight: 600;
+}
+
+:root[data-theme='brutalism'] .chip.picked,
+:root[data-theme='brutalism'] .unified-dtab.active,
+:root[data-theme='brutalism'] .radar-tabs button[aria-selected='true'] {
+  background: #a3e635;
+  color: #0d0d0d;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  font-weight: 700;
+}
+
+:root[data-theme='brutalism'] input,
+:root[data-theme='brutalism'] select,
+:root[data-theme='brutalism'] textarea {
+  background: #ffffff;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .card,
+:root[data-theme='brutalism'] .yomi-card,
+:root[data-theme='brutalism'] .char-card,
+:root[data-theme='brutalism'] .hero-spotlight,
+:root[data-theme='brutalism'] .vibe-panel,
+:root[data-theme='brutalism'] .cf-panel,
+:root[data-theme='brutalism'] .seer-explain-box,
+:root[data-theme='brutalism'] .chars-rel-block,
+:root[data-theme='brutalism'] .play-console,
+:root[data-theme='brutalism'] .play-detail-card,
+:root[data-theme='brutalism'] .changelog-card,
+:root[data-theme='brutalism'] .account-profile-card,
+:root[data-theme='brutalism'] .tonight-pick-card,
+:root[data-theme='brutalism'] .lib-folders-panel,
+:root[data-theme='brutalism'] .lib-poster-media,
+:root[data-theme='brutalism'] .auth-modal,
+:root[data-theme='brutalism'] .anime-detail-screen,
+:root[data-theme='brutalism'] .yomi-modal,
+:root[data-theme='brutalism'] .sidebar-stats {
+  border: 2.5px solid #0d0d0d;
+  box-shadow: 5px 5px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .tonight-pick-card {
+  background: #ffd60a;
+}
+
+:root[data-theme='brutalism'] .seer-explain-box {
+  background: #fff3b0;
+  border-left: 5px solid #ff2e63;
+}
+
+:root[data-theme='brutalism'] .seer-quote-card,
+:root[data-theme='brutalism'] .chars-rel-chip {
+  background: #ffffff;
+  border: 2px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .tag {
+  background: #e0f2fe;
+  color: #0d0d0d;
+  border: 1.5px solid #0d0d0d;
+  font-weight: 600;
+}
+
+:root[data-theme='brutalism'] .tag.tag-theme {
+  background: #fce7f3;
+}
+
+/* =========================================================================
+   MANGA SCREENTONE SIGNATURE OVERRIDES (Japanese Tankōbon · Halftone · Koma)
+   ========================================================================= */
+:root[data-theme='manga'] body {
+  background-color: #f7f5f0;
+  /* Authentic printed manga paper Ben-Day halftone dot field */
+  background-image:
+    radial-gradient(rgba(11, 11, 11, 0.11) 0.85px, transparent 0.85px),
+    radial-gradient(rgba(11, 11, 11, 0.05) 0.85px, transparent 0.85px);
+  background-size: 10px 10px, 10px 10px;
+  background-position: 0 0, 5px 5px;
+}
+
+:root[data-theme='manga'] .sidebar {
+  background-color: #f4f1ea;
+  background-image: radial-gradient(rgba(11, 11, 11, 0.12) 0.9px, transparent 0.9px);
+  background-size: 6px 6px;
+  border-right: 3px solid #0b0b0b;
+}
+
+:root[data-theme='manga'] .topbar {
+  background: #ffffff;
+  border-bottom: 3px solid #0b0b0b;
+  box-shadow: 0 3px 0 rgba(11, 11, 11, 0.08);
+}
+
+:root[data-theme='manga'] .brand-mark {
+  background: #0b0b0b;
+  color: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 #d61f26;
+}
+
+:root[data-theme='manga'] .sidebar-collapse-btn,
+:root[data-theme='manga'] .topbar-tour-btn,
+:root[data-theme='manga'] .topbar-theme-picker,
+:root[data-theme='manga'] .topbar-account-btn,
+:root[data-theme='manga'] .topbar-login-btn {
+  background: #ffffff;
+  color: #0b0b0b;
+  border: 2px solid #0b0b0b;
+  box-shadow: 2px 2px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] .nav-button {
+  border: 1.5px solid transparent;
+}
+
+:root[data-theme='manga'] .nav-button:hover {
+  background: #ffffff;
+  border-color: #0b0b0b;
+}
+
+:root[data-theme='manga'] .nav-button.active,
+:root[data-theme='manga'] .app-switch-btn.active {
+  background: #0b0b0b;
+  color: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 rgba(11, 11, 11, 0.28);
+}
+
+:root[data-theme='manga'] .nav-indicator {
+  width: 4px;
+  background: #ffffff;
+}
+
+:root[data-theme='manga'] .nav-indicator-musubi {
+  width: 4px;
+  background: #d61f26;
+}
+
+:root[data-theme='manga'] .sidebar-ver-badge {
+  background: #d61f26;
+  color: #ffffff;
+  border: 1.5px solid #0b0b0b;
+}
+
+:root[data-theme='manga'] .sidebar-stats {
+  background: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 #0b0b0b;
+}
+
+/* Manga Panel (Koma 駒) Framing with Screentone Accents */
+:root[data-theme='manga'] .hero {
+  background-color: #ffffff;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(11, 11, 11, 0.035) 0px,
+      rgba(11, 11, 11, 0.035) 1px,
+      transparent 1px,
+      transparent 9px
+    );
+  border: 3px solid #0b0b0b;
+  box-shadow: 6px 6px 0 #0b0b0b;
+  padding: 28px 30px;
+}
+
+:root[data-theme='manga'] .hero-spotlight,
+:root[data-theme='manga'] .card,
+:root[data-theme='manga'] .yomi-card,
+:root[data-theme='manga'] .char-card,
+:root[data-theme='manga'] .vibe-panel,
+:root[data-theme='manga'] .cf-panel,
+:root[data-theme='manga'] .play-console,
+:root[data-theme='manga'] .play-detail-card,
+:root[data-theme='manga'] .changelog-card,
+:root[data-theme='manga'] .account-profile-card,
+:root[data-theme='manga'] .lib-folders-panel,
+:root[data-theme='manga'] .auth-modal,
+:root[data-theme='manga'] .anime-detail-screen,
+:root[data-theme='manga'] .yomi-modal {
+  background: #ffffff;
+  border: 2.5px solid #0b0b0b;
+  box-shadow: 4px 4px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] .card:hover,
+:root[data-theme='manga'] .yomi-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] .card-media,
+:root[data-theme='manga'] .yomi-card-media,
+:root[data-theme='manga'] .lib-poster-media,
+:root[data-theme='manga'] .char-portrait,
+:root[data-theme='manga'] .anime-detail-poster img,
+:root[data-theme='manga'] .yomi-modal-cover img {
+  border: 2px solid #0b0b0b;
+}
+
+/* Screentone shaded highlight blocks */
+:root[data-theme='manga'] .tonight-pick-card,
+:root[data-theme='manga'] .seer-explain-box,
+:root[data-theme='manga'] .chars-rel-block,
+:root[data-theme='manga'] .anime-detail-hero,
+:root[data-theme='manga'] .yomi-modal-hero {
+  background-color: #f3f1eb;
+  background-image: radial-gradient(rgba(11, 11, 11, 0.14) 0.9px, transparent 0.9px);
+  background-size: 5px 5px;
+  border: 2.5px solid #0b0b0b;
+  box-shadow: 4px 4px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] .seer-explain-box {
+  border-left: 5px solid #0b0b0b;
+}
+
+/* Speech-bubble dialogue quotes */
+:root[data-theme='manga'] .editorial-quote,
+:root[data-theme='manga'] .seer-quote-card {
+  position: relative;
+  background: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] .editorial-quote::after,
+:root[data-theme='manga'] .seer-quote-card::after {
+  content: '';
+  position: absolute;
+  left: 18px;
+  bottom: -8px;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border-right: 2px solid #0b0b0b;
+  border-bottom: 2px solid #0b0b0b;
+  transform: rotate(45deg);
+}
+
+/* Ink buttons, speech-tag chips & inputs */
+:root[data-theme='manga'] button.primary,
+:root[data-theme='manga'] .musubi-primary-btn {
+  background: #0b0b0b;
+  color: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 rgba(11, 11, 11, 0.35);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+:root[data-theme='manga'] button.primary:hover,
+:root[data-theme='manga'] .musubi-primary-btn:hover {
+  background: #ffffff;
+  color: #0b0b0b;
+  box-shadow: 4px 4px 0 #0b0b0b;
+  transform: translate(-1px, -1px);
+}
+
+:root[data-theme='manga'] button.quiet {
+  background: #ffffff;
+  color: #0b0b0b;
+  border: 2px solid #0b0b0b;
+  box-shadow: 2px 2px 0 #0b0b0b;
+}
+
+:root[data-theme='manga'] button.quiet:hover {
+  background: #0b0b0b;
+  color: #ffffff;
+}
+
+:root[data-theme='manga'] .chip,
+:root[data-theme='manga'] .tag,
+:root[data-theme='manga'] .chars-rel-chip,
+:root[data-theme='manga'] .seer-matched-chip {
+  background: #ffffff;
+  color: #0b0b0b;
+  border: 1.5px solid #0b0b0b;
+  box-shadow: 2px 2px 0 rgba(11, 11, 11, 0.25);
+}
+
+:root[data-theme='manga'] .chip.picked,
+:root[data-theme='manga'] .unified-dtab.active,
+:root[data-theme='manga'] .radar-tabs button[aria-selected='true'],
+:root[data-theme='manga'] .seer-match-pill {
+  background: #0b0b0b;
+  color: #ffffff;
+  border: 2px solid #0b0b0b;
+  box-shadow: 2px 2px 0 #d61f26;
+}
+
+:root[data-theme='manga'] .seer-aspect-chip,
+:root[data-theme='manga'] .chars-rel-badge {
+  background: #ffffff;
+  color: #d61f26;
+  border: 1.5px solid #0b0b0b;
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] input,
+:root[data-theme='manga'] select,
+:root[data-theme='manga'] textarea {
+  background: #ffffff;
+  color: #0b0b0b;
+  border: 2px solid #0b0b0b;
+  box-shadow: 2px 2px 0 rgba(11, 11, 11, 0.2);
+}
+
+/* Manga Panel Divider Line on Section Headings */
+:root[data-theme='manga'] h1,
+:root[data-theme='manga'] h2 {
+  letter-spacing: -0.02em;
 }

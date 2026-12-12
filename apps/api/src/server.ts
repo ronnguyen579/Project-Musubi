@@ -468,7 +468,7 @@ app.put('/api/account',async(req,reply)=>{
    bio:z.string().max(240).optional(),
    avatarUrl:z.string().trim().max(250_000).refine(isSafeAvatarValue,'Ảnh avatar không hợp lệ (chỉ hỗ trợ ảnh PNG/JPEG/WebP tải từ máy hoặc link HTTPS).').optional(),
    bannerColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-   theme:z.enum(['dark','light','bauhaus','washi','matcha']).optional(),
+   theme:z.enum(['dark','light','bauhaus','washi','matcha','brutalism','manga']).optional(),
    language:z.enum(['default','en','vi']).optional(),
    currentPassword:z.string().max(120).optional(),
    newPassword:z.string().min(6).max(120).optional(),

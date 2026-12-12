@@ -120,7 +120,7 @@ type Tab = 'discover' | 'swipe' | 'benchmark';
 type AccountSubTab = 'library' | 'preferences';
 type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account' | 'changelog';
 type BrandId = AppId | 'musubi';
-type ThemeId = 'dark' | 'light' | 'bauhaus' | 'washi' | 'matcha';
+type ThemeId = 'dark' | 'light' | 'bauhaus' | 'washi' | 'matcha' | 'brutalism' | 'manga';
 
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string; desc: string; swatches: [string, string, string] }> = [
   { id: 'dark', label: 'Midnight Dark', desc: 'Sơn mài tối · mặc định', swatches: ['#0a0a0c', '#f4f2ec', '#d94c3a'] },
@@ -128,6 +128,8 @@ const THEME_OPTIONS: Array<{ id: ThemeId; label: string; desc: string; swatches:
   { id: 'bauhaus', label: 'Bauhaus', desc: 'Hình học 1919 · Đỏ Vàng Xanh', swatches: ['#f4efe2', '#141414', '#d62828'] },
   { id: 'washi', label: 'Kyoto Washi', desc: 'Giấy dó ấm & đỏ son cổ điển', swatches: ['#efe7d6', '#231f1b', '#b83227'] },
   { id: 'matcha', label: 'Matcha Dusk', desc: 'Rêu tối thư giãn mắt', swatches: ['#0f1612', '#eef2e6', '#84b86c'] },
+  { id: 'brutalism', label: 'Neo Brutalism', desc: 'Viền đen dày · bóng cứng · màu rực', swatches: ['#fffdf0', '#ffd60a', '#ff2e63'] },
+  { id: 'manga', label: 'Manga Screentone', desc: 'Trang truyện in Nhật · chấm halftone & khung mực', swatches: ['#f7f5f0', '#0b0b0b', '#d61f26'] },
 ];
 
 async function compressAvatarFile(file: File): Promise<string> {

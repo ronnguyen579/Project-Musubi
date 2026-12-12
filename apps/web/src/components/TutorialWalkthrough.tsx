@@ -65,7 +65,7 @@ const TOURS: Record<TourAppId, StepDef[]> = {
       preferredSide: 'bottom',
       sfx: 'パッ!',
       title: 'Chọn Giao Diện (Theme) Yêu Thích',
-      body: 'Bạn có thể đổi ngay giữa 5 chủ đề: Midnight Atelier, Studio Light, Bauhaus Construct, Kyoto Washi và Matcha Dusk. Hãy thử bấm trực tiếp vào ô chọn Theme bên trên (hoặc bấm Tiếp theo nếu giữ nguyên).',
+      body: 'Bạn có thể đổi ngay giữa 7 chủ đề: Midnight Atelier, Studio Light, Bauhaus Construct, Kyoto Washi, Matcha Dusk, Neo Brutalism và Manga Screentone. Hãy thử bấm trực tiếp vào ô chọn Theme bên trên (hoặc bấm Tiếp theo nếu giữ nguyên).',
       actionHint: 'Thử bấm vào ô chọn Theme ngay trong vùng khoanh sáng',
       waitMode: 'click-or-next',
     },
