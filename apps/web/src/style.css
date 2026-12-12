@@ -10741,8 +10741,7 @@ main {
 }
 
 :root[data-theme='brutalism'] .chip.picked,
-:root[data-theme='brutalism'] .unified-dtab.active,
-:root[data-theme='brutalism'] .radar-tabs button[aria-selected='true'] {
+:root[data-theme='brutalism'] .unified-dtab.active {
   background: #a3e635;
   color: #0d0d0d;
   border: 2px solid #0d0d0d;
@@ -10750,24 +10749,88 @@ main {
   font-weight: 700;
 }
 
-:root[data-theme='brutalism'] input,
-:root[data-theme='brutalism'] select,
-:root[data-theme='brutalism'] textarea {
+/* Fix Vibe Radar active pill contrast (prevent black-on-black pill) */
+:root[data-theme='brutalism'] .radar-tabs {
+  border: 2.5px solid #0d0d0d;
+  box-shadow: 3px 3px 0 #0d0d0d;
+  background: #ffffff;
+}
+:root[data-theme='brutalism'] .radar-tabs button {
+  color: #0d0d0d;
+  border-right: 2px solid #0d0d0d;
+}
+:root[data-theme='brutalism'] .radar-tabs button:last-child {
+  border-right: 0;
+}
+:root[data-theme='brutalism'] .radar-tabs button[aria-selected='true'],
+:root[data-theme='brutalism'] .radar-tabs button.active {
+  color: #0d0d0d;
+  font-weight: 700;
+}
+:root[data-theme='brutalism'] .radar-tabs button[aria-selected='true'] .radar-tab-pill,
+:root[data-theme='brutalism'] .radar-tabs button.active .radar-tab-pill {
+  background: #a3e635;
+}
+
+/* Single-layer Brutalism border + hard shadow on outer filter/search/select wrappers ONLY */
+:root[data-theme='brutalism'] .filter-search,
+:root[data-theme='brutalism'] .filter-select,
+:root[data-theme='brutalism'] .play-search-box,
+:root[data-theme='brutalism'] .yomi-filter-pills,
+:root[data-theme='brutalism'] textarea,
+:root[data-theme='brutalism'] input[type='text']:not(.filter-search input):not(.play-search-box input),
+:root[data-theme='brutalism'] input[type='email'],
+:root[data-theme='brutalism'] input[type='password'],
+:root[data-theme='brutalism'] input[type='url'] {
   background: #ffffff;
   border: 2px solid #0d0d0d;
   box-shadow: 3px 3px 0 #0d0d0d;
 }
+:root[data-theme='brutalism'] .filter-search input,
+:root[data-theme='brutalism'] .filter-select select,
+:root[data-theme='brutalism'] .topbar-theme-picker select,
+:root[data-theme='brutalism'] .play-search-box input {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
 
-:root[data-theme='brutalism'] .card,
+/* Intentional elevated cards & panels with crisp lift on hover */
+:root[data-theme='brutalism'] .anime-tile {
+  background: #ffffff;
+  padding: 10px;
+  border: 2.5px solid #0d0d0d;
+  box-shadow: 5px 5px 0 #0d0d0d;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+:root[data-theme='brutalism'] .anime-tile:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 8px 8px 0 #0d0d0d;
+}
+:root[data-theme='brutalism'] .anime-tile .poster-frame {
+  border: 1.5px solid #0d0d0d;
+  box-shadow: none;
+}
+
+:root[data-theme='brutalism'] .vibe-card,
+:root[data-theme='brutalism'] .up-next-card,
+:root[data-theme='brutalism'] .gesture-card,
+:root[data-theme='brutalism'] .swipe-dock button,
+:root[data-theme='brutalism'] .benchmark-box,
 :root[data-theme='brutalism'] .yomi-card,
 :root[data-theme='brutalism'] .char-card,
 :root[data-theme='brutalism'] .hero-spotlight,
-:root[data-theme='brutalism'] .vibe-panel,
 :root[data-theme='brutalism'] .cf-panel,
 :root[data-theme='brutalism'] .seer-explain-box,
 :root[data-theme='brutalism'] .chars-rel-block,
 :root[data-theme='brutalism'] .play-console,
+:root[data-theme='brutalism'] .play-slider-card,
+:root[data-theme='brutalism'] .play-landscape-card,
+:root[data-theme='brutalism'] .play-shelf-card,
 :root[data-theme='brutalism'] .play-detail-card,
+:root[data-theme='brutalism'] .oto-liner-panel,
+:root[data-theme='brutalism'] .oto-lyrics-panel,
+:root[data-theme='brutalism'] .tabi-postcard,
 :root[data-theme='brutalism'] .changelog-card,
 :root[data-theme='brutalism'] .account-profile-card,
 :root[data-theme='brutalism'] .tonight-pick-card,
@@ -10779,6 +10842,24 @@ main {
 :root[data-theme='brutalism'] .sidebar-stats {
   border: 2.5px solid #0d0d0d;
   box-shadow: 5px 5px 0 #0d0d0d;
+}
+
+:root[data-theme='brutalism'] .yomi-card,
+:root[data-theme='brutalism'] .play-landscape-card,
+:root[data-theme='brutalism'] .play-shelf-card,
+:root[data-theme='brutalism'] .char-card,
+:root[data-theme='brutalism'] .hero-spotlight,
+:root[data-theme='brutalism'] .swipe-dock button {
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+:root[data-theme='brutalism'] .yomi-card:hover,
+:root[data-theme='brutalism'] .play-landscape-card:hover,
+:root[data-theme='brutalism'] .play-shelf-card:hover,
+:root[data-theme='brutalism'] .char-card:hover,
+:root[data-theme='brutalism'] .hero-spotlight:hover,
+:root[data-theme='brutalism'] .swipe-dock button:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 #0d0d0d;
 }
 
 :root[data-theme='brutalism'] .tonight-pick-card {
@@ -10907,14 +10988,39 @@ main {
   padding: 28px 30px;
 }
 
+:root[data-theme='manga'] .anime-tile {
+  background: #ffffff;
+  padding: 10px;
+  border: 2.5px solid #0b0b0b;
+  box-shadow: 5px 5px 0 #0b0b0b;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+:root[data-theme='manga'] .anime-tile:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 8px 8px 0 #0b0b0b;
+}
+:root[data-theme='manga'] .anime-tile .poster-frame {
+  border: 1.5px solid #0b0b0b;
+  box-shadow: none;
+}
+
 :root[data-theme='manga'] .hero-spotlight,
-:root[data-theme='manga'] .card,
+:root[data-theme='manga'] .vibe-card,
+:root[data-theme='manga'] .up-next-card,
+:root[data-theme='manga'] .gesture-card,
+:root[data-theme='manga'] .swipe-dock button,
+:root[data-theme='manga'] .benchmark-box,
 :root[data-theme='manga'] .yomi-card,
 :root[data-theme='manga'] .char-card,
-:root[data-theme='manga'] .vibe-panel,
 :root[data-theme='manga'] .cf-panel,
 :root[data-theme='manga'] .play-console,
+:root[data-theme='manga'] .play-slider-card,
+:root[data-theme='manga'] .play-landscape-card,
+:root[data-theme='manga'] .play-shelf-card,
 :root[data-theme='manga'] .play-detail-card,
+:root[data-theme='manga'] .oto-liner-panel,
+:root[data-theme='manga'] .oto-lyrics-panel,
+:root[data-theme='manga'] .tabi-postcard,
 :root[data-theme='manga'] .changelog-card,
 :root[data-theme='manga'] .account-profile-card,
 :root[data-theme='manga'] .lib-folders-panel,
@@ -10923,13 +11029,26 @@ main {
 :root[data-theme='manga'] .yomi-modal {
   background: #ffffff;
   border: 2.5px solid #0b0b0b;
-  box-shadow: 4px 4px 0 #0b0b0b;
+  box-shadow: 5px 5px 0 #0b0b0b;
 }
 
-:root[data-theme='manga'] .card:hover,
-:root[data-theme='manga'] .yomi-card:hover {
+:root[data-theme='manga'] .yomi-card,
+:root[data-theme='manga'] .play-landscape-card,
+:root[data-theme='manga'] .play-shelf-card,
+:root[data-theme='manga'] .char-card,
+:root[data-theme='manga'] .hero-spotlight,
+:root[data-theme='manga'] .swipe-dock button {
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+:root[data-theme='manga'] .yomi-card:hover,
+:root[data-theme='manga'] .play-landscape-card:hover,
+:root[data-theme='manga'] .play-shelf-card:hover,
+:root[data-theme='manga'] .char-card:hover,
+:root[data-theme='manga'] .hero-spotlight:hover,
+:root[data-theme='manga'] .swipe-dock button:hover {
   transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 #0b0b0b;
+  box-shadow: 7px 7px 0 #0b0b0b;
 }
 
 :root[data-theme='manga'] .card-media,
@@ -11024,12 +11143,33 @@ main {
 
 :root[data-theme='manga'] .chip.picked,
 :root[data-theme='manga'] .unified-dtab.active,
-:root[data-theme='manga'] .radar-tabs button[aria-selected='true'],
 :root[data-theme='manga'] .seer-match-pill {
   background: #0b0b0b;
   color: #ffffff;
   border: 2px solid #0b0b0b;
   box-shadow: 2px 2px 0 #d61f26;
+}
+
+:root[data-theme='manga'] .radar-tabs {
+  border: 2.5px solid #0b0b0b;
+  box-shadow: 3px 3px 0 #0b0b0b;
+  background: #ffffff;
+}
+:root[data-theme='manga'] .radar-tabs button {
+  color: #0b0b0b;
+  border-right: 2px solid #0b0b0b;
+}
+:root[data-theme='manga'] .radar-tabs button:last-child {
+  border-right: 0;
+}
+:root[data-theme='manga'] .radar-tabs button[aria-selected='true'],
+:root[data-theme='manga'] .radar-tabs button.active {
+  color: #ffffff;
+  font-weight: 700;
+}
+:root[data-theme='manga'] .radar-tabs button[aria-selected='true'] .radar-tab-pill,
+:root[data-theme='manga'] .radar-tabs button.active .radar-tab-pill {
+  background: #0b0b0b;
 }
 
 :root[data-theme='manga'] .seer-aspect-chip,
@@ -11040,13 +11180,28 @@ main {
   font-weight: 700;
 }
 
-:root[data-theme='manga'] input,
-:root[data-theme='manga'] select,
-:root[data-theme='manga'] textarea {
+/* Single-layer Manga ink border on outer wrappers ONLY (never double-nested inside inputs) */
+:root[data-theme='manga'] .filter-search,
+:root[data-theme='manga'] .filter-select,
+:root[data-theme='manga'] .play-search-box,
+:root[data-theme='manga'] .yomi-filter-pills,
+:root[data-theme='manga'] textarea,
+:root[data-theme='manga'] input[type='text']:not(.filter-search input):not(.play-search-box input),
+:root[data-theme='manga'] input[type='email'],
+:root[data-theme='manga'] input[type='password'],
+:root[data-theme='manga'] input[type='url'] {
   background: #ffffff;
   color: #0b0b0b;
   border: 2px solid #0b0b0b;
-  box-shadow: 2px 2px 0 rgba(11, 11, 11, 0.2);
+  box-shadow: 3px 3px 0 rgba(11, 11, 11, 0.28);
+}
+:root[data-theme='manga'] .filter-search input,
+:root[data-theme='manga'] .filter-select select,
+:root[data-theme='manga'] .topbar-theme-picker select,
+:root[data-theme='manga'] .play-search-box input {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
 /* Manga Panel Divider Line on Section Headings */
