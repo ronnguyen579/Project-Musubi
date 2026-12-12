@@ -114,6 +114,9 @@ export const EXTRA_UI_PHRASES: ContentPhrase[] = [
   ['· Liên kết bản quyền từ AniList & MyAnimeList.', '· Official licensed links from AniList & MyAnimeList.'],
   ['Chưa có liên kết phát sóng chính thống được ghi nhận cho tác phẩm này.', 'No official streaming links recorded for this title yet.'],
   ['Tìm nhanh:', 'Quick search:'],
+  ['Đang tính toán độ tương thích với Taste DNA của bạn…', 'Computing compatibility with your Taste DNA…'],
+  ['Đang tổng hợp lý do theo khía cạnh từ đánh giá thực tế (SEER-Greedy)…', 'Synthesizing aspect-driven explanation from real reviews (SEER-Greedy)…'],
+  ['Tổng hợp từ đánh giá thực tế (SEER-Greedy · IJCAI-20)', 'Synthesized from Real Reviews (SEER-Greedy · IJCAI-20)'],
   ['Thông tin giải thích cá nhân hóa chưa có cho anime này.', 'Personalized explanation is not available for this anime yet.'],
   ['Chưa có synopsis cho anime này.', 'No synopsis available for this anime yet.'],
   ['Chưa có thông tin', 'Not available'],
@@ -1358,6 +1361,14 @@ export const EXTRA_PATTERN_RULES: ContentPattern[] = [
   {
     re: /^Nguồn:\s*(.+?) · Phát trực tiếp trong trang\.$/,
     en: 'Source: $1 · Plays directly inline.',
+  },
+  {
+    re: /^Phù hợp với gu (.+?):\s*(.+?)\.\s*Rating (.+?)\.$/,
+    en: 'Matches your $1 taste: $2. Rating $3.',
+  },
+  {
+    re: /^Chưa có đủ tín hiệu tag phù hợp; lựa chọn dựa nhiều hơn vào chất lượng \((.+?)\) và khám phá\.$/,
+    en: 'Limited tag overlap so far; recommended based on quality ($1) and exploration.',
   },
   {
     re: /^Auto-Pivot Active · (.+?) · MMR đang cân bằng giữa mới lạ và độ phù hợp\.$/,

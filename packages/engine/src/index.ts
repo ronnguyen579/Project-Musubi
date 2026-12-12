@@ -1,5 +1,8 @@
 import { getAnimeVisualStyles, isNsfwAnime } from '@animatch/shared';
 import type { Anime, Action, Profile, Recommendation } from '@animatch/shared';
+import { buildAspectDemandFromTaste } from './seer.js';
+import type { SeerAspectDemand } from './seer.js';
+export * from './seer.js';
 export type Sparse = Map<string, number>;
 export interface Feedback { animeId:number;action:Action;createdAt?:string }
 export interface RecommendOptions { size?:number; lambda?:number; visualWeight?:number; exclude?:number[]; minScore?:number; diversity?:boolean; guard?:boolean; lapsed?:boolean; pivot?:boolean; nsfwEnabled?:boolean; watchedIds?:number[]; seed?:string|number }
@@ -370,5 +373,97 @@ export class AniMatchEngine {
  if(denseVisualSim!==null&&denseVisualSim>=0.25)parts.push(`Visual DNA ${Math.round(denseVisualSim*100)}%`);
  const match=parts.join(' · ');
  return match?`Phù hợp với gu ${p.mode}: ${match}. Rating ${a.score?.toFixed(2)??'N/A'}/10.`:`Chưa có đủ tín hiệu tag phù hợp; lựa chọn dựa nhiều hơn vào chất lượng (★ ${a.score?.toFixed(2)??'N/A'}) và khám phá.`;
+ }
+ scoreAndExplainAnime(
+  animeId: number,
+  profile: Profile,
+  history: Feedback[] = [],
+  opt: { visualWeight?: number; lapsed?: boolean } = {}
+ ): {
+  animeId: number;
+  matchPercent: number;
+  relevance: number;
+  contentScore: number;
+  visualScore: number;
+  denseVisualSim: number | null;
+  explanation: string;
+  matchedTags: Array<{ name: string; kind: 'Genre' | 'Theme' | 'Demographic' | 'Visual'; score: number }>;
+  aspectDemand: SeerAspectDemand;
+ } | null {
+  const a = this.byId.get(animeId);
+  if (!a) return null;
+  const allowNsfw = Boolean(profile.nsfwEnabled);
+  const effectiveHistory = allowNsfw
+   ? history
+   : history.filter((h) => {
+     const item = this.byId.get(h.animeId);
+     return !item || !isNsfwAnime(item);
+    });
+  const lapsed = opt.lapsed ?? profile.mode === 'lapsed';
+  const visualWeight = opt.visualWeight ?? (profile.mode === 'eyecandy' ? 0.7 : profile.mode === 'lapsed' ? 0.25 : 0.1);
+  const v = this.userVector({ ...profile, nsfwEnabled: allowNsfw }, effectiveHistory, visualWeight, lapsed);
+  const userDenseVis = this.userVisualEmbedding(effectiveHistory, lapsed);
+  const taste = buildTaste(profile, effectiveHistory, this.byId, this.curatedVisual);
+  const modeWeights = MODE_WEIGHTS[profile.mode] ?? MODE_WEIGHTS.content;
+  const hasAnyVisualTaste = taste.visual.size > 0 || userDenseVis !== null;
+
+  const rawContentDot = dot(v, this.content.get(a.id)!);
+  const contentScore = Math.max(-1, Math.min(1, rawContentDot / (this.contentNorm.get(a.id) ?? 1)));
+  const tagVisualDot = Math.max(-1, Math.min(1, dot(v, this.visual.get(a.id)!)));
+  const itemDenseVis = this.denseVisual.get(a.id);
+  const denseVisualSim = userDenseVis && itemDenseVis ? denseDot(userDenseVis, itemDenseVis) : null;
+  const similarity = Math.max(-1, Math.min(1, (rawContentDot + 0.65 * tagVisualDot) / (this.fullNorm.get(a.id) ?? 1)));
+  const quality = bayesianQuality(a);
+  const genreMatch = axisAffinity(taste.genre, a.genres);
+  const themeMatch = axisAffinity(taste.theme, a.themes);
+  const tagVisualMatch = axisAffinity(taste.visual, this.curatedVisual.get(a.id) ?? []);
+  const demoMatch = axisAffinity(taste.demo, a.demographics) ?? 0;
+  const visualMatch =
+   denseVisualSim !== null && tagVisualMatch !== null
+    ? 0.65 * denseVisualSim + 0.35 * tagVisualMatch
+    : (denseVisualSim ?? tagVisualMatch);
+  const visualScore = visualMatch !== null ? visualMatch : tagVisualDot;
+  const channels = [
+   { weight: modeWeights.genre, value: genreMatch },
+   { weight: modeWeights.theme, value: themeMatch },
+   { weight: modeWeights.visual, value: visualMatch },
+  ].filter((x) => x.value !== null);
+  const weightTotal = channels.reduce((sum, x) => sum + x.weight, 0);
+  const rawBlend = channels.reduce((sum, x) => sum + x.weight * (x.value ?? 0), 0);
+  const blend = !hasAnyVisualTaste && weightTotal > 0 && weightTotal < 1 ? rawBlend / Math.max(0.45, weightTotal) : rawBlend;
+  const relevance = Math.max(-1, Math.min(1, 0.6 * blend + 0.14 * similarity + 0.22 * quality + 0.04 * demoMatch));
+  const matchPercent = Math.max(50, Math.min(99, Math.round(52 + Math.max(0, relevance) * 47)));
+
+  const matchedTags = [
+   ...a.genres.filter((x) => (taste.genre.get(x) ?? 0) > 0).map((x) => ({ name: x, kind: 'Genre' as const, score: Number((taste.genre.get(x) ?? 0).toFixed(2)) })),
+   ...a.themes.filter((x) => (taste.theme.get(x) ?? 0) > 0).map((x) => ({ name: x, kind: 'Theme' as const, score: Number((taste.theme.get(x) ?? 0).toFixed(2)) })),
+   ...a.demographics.filter((x) => (taste.demo.get(x) ?? 0) > 0).map((x) => ({ name: x, kind: 'Demographic' as const, score: Number((taste.demo.get(x) ?? 0).toFixed(2)) })),
+   ...(this.curatedVisual.get(a.id) ?? getAnimeVisualStyles(a))
+    .filter((x) => (taste.visual.get(x) ?? 0) > 0)
+    .map((x) => ({ name: x.replace(/_/g, ' '), kind: 'Visual' as const, score: Number((taste.visual.get(x) ?? 0).toFixed(2)) })),
+  ]
+   .sort((x, y) => y.score - x.score)
+   .slice(0, 5);
+
+  const explanation = this.explain(a, profile, effectiveHistory, denseVisualSim, taste);
+  const aspectDemand = buildAspectDemandFromTaste({
+   mode: profile.mode,
+   denseVisualSim,
+   genres: a.genres,
+   themes: a.themes,
+   maxSentences: 3,
+  });
+
+  return {
+   animeId: a.id,
+   matchPercent,
+   relevance: Number(relevance.toFixed(4)),
+   contentScore: Number(contentScore.toFixed(4)),
+   visualScore: Number(visualScore.toFixed(4)),
+   denseVisualSim: denseVisualSim !== null ? Number(denseVisualSim.toFixed(4)) : null,
+   explanation,
+   matchedTags,
+   aspectDemand,
+  };
  }
 }
