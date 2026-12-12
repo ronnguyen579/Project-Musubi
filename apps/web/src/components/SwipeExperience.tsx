@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
 import { BookmarkPlus, Check, ChevronDown, ExternalLink, Eye, Heart, MessageSquareQuote, Play, RotateCcw, Sparkles, Star, Tv, X } from 'lucide-react';
 import { InlineConceptProgress } from './ConceptProgressBar';
+import { MediaCharactersSection } from './MediaCharactersSection';
 import { trackApiCall } from '../lib/apiProgress';
 import {
   formatVisualStyleTag,
@@ -620,6 +621,9 @@ export function AnimeDetailScreen({
           <section>
             <h2>Synopsis</h2>
             <p className="full-synopsis">{anime.synopsis?.trim() || 'Chưa có synopsis cho anime này.'}</p>
+          </section>
+          <section>
+            <MediaCharactersSection mediaType="anime" externalId={anime.id} synopsis={anime.synopsis} />
           </section>
           <section>
             <h2>Thông tin sản xuất</h2>

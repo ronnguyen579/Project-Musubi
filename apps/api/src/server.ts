@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS, synthesizeSeerExplanation } from '@animatch/engine';
 import { fetchAnimeReviewsForSeer } from './seerReviews.js';
+import { fetchMediaCharacters } from './characters.js';
 import {buildTitleIndex,datasetMissing,sequelHint,titlePrerequisites} from './franchiseGate.js';
 import type { Anime, Profile, Action, YomiAction, YomiFormat, YomiReview, PlayReview, PlayNicheCollection } from '@animatch/shared';
 import { z } from 'zod';
@@ -131,6 +132,7 @@ await db.query("CREATE TABLE IF NOT EXISTS anilist_relation_cache (anime_id INTE
 await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, mal_id INTEGER NOT NULL CHECK (mal_id>0), title TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(profile_id,mal_id))");
 await db.query("CREATE TABLE IF NOT EXISTS anime_media_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS anime_reviews_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, reviews JSONB NOT NULL DEFAULT '[]'::jsonb, source TEXT NOT NULL DEFAULT 'AniList', fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS media_characters_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_cache (cache_key TEXT PRIMARY KEY, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_feedback (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), action TEXT NOT NULL CHECK (action IN ('want','pass','read')), format TEXT NOT NULL DEFAULT 'MANGA', title TEXT NOT NULL DEFAULT '', genres TEXT[] NOT NULL DEFAULT '{}', themes TEXT[] NOT NULL DEFAULT '{}', image_url TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_reviews (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), author_name TEXT NOT NULL DEFAULT 'Reader', score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 100), summary TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -262,7 +264,7 @@ const getCachedProfile=async(tokenHash:string)=>{
  return entry;
 };
 app.addHook('onRequest', async(req,reply)=>{
- if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||/^\/api\/anime\/\d+\/media(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google'||req.url==='/api/auth/logout')return;
+ if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||req.url.startsWith('/api/public/v1/')||/^\/api\/anime\/\d+\/(?:media|characters)(?:\?.*)?$/.test(req.url)||/^\/api\/musubi\/yomi\/\d+\/characters(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google'||req.url==='/api/auth/logout')return;
  const token=extractRequestToken(req);if(!token){reply.code(401).send({error:'Vui lòng đăng nhập để tiếp tục'});return}
  const tokenHash=hash(token);
  const cached=await getCachedProfile(tokenHash);if(!cached){reply.code(401).send({error:'Phiên đăng nhập không hợp lệ hoặc đã hết hạn'});return}
@@ -590,6 +592,20 @@ app.get('/api/anime/:id/media',async(req,reply)=>{
  // Persist successful metadata so quota usage does not grow with number of users.
  if((media.trailerYoutubeId||media.source!=='dataset'||media.streamingLinks.length>0)&&(!process.env.YOUTUBE_API_KEY?.trim()||media.trailerSource==='YouTube search #1'))await db.query('INSERT INTO anime_media_cache (anime_id,payload,fetched_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT (anime_id) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at',[id,JSON.stringify(media)]);
  return media;
+});
+app.get('/api/anime/:id/characters',async(req,reply)=>{
+ const id=Number((req.params as any).id),anime=engine.byId.get(id);
+ if(!anime)return reply.code(404).send({error:'Anime not found'});
+ if(isHentaiAnime(anime)){
+  return {mediaType:'anime',externalId:id,source:'none',characters:[],relationships:[]};
+ }
+ return fetchMediaCharacters(db,'anime',id,anime.synopsis||'');
+});
+app.get('/api/musubi/yomi/:id/characters',async(req,reply)=>{
+ const id=Number((req.params as any).id);
+ if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid Manga/LN ID'});
+ const synopsis=typeof (req.query as any)?.synopsis==='string'?String((req.query as any).synopsis).slice(0,900):'';
+ return fetchMediaCharacters(db,'manga',id,synopsis);
 });
 app.get('/api/anime/:id/explain',async(req,reply)=>{
  const id=Number((req.params as any).id),anime=engine.byId.get(id),p=getProfile(req);
@@ -1436,6 +1452,219 @@ app.post('/api/musubi/:domain/undo',async(req,reply)=>{
  const p=getProfile(req);
  const r=await db.query('DELETE FROM musubi_domain_feedback WHERE id=(SELECT MAX(id) FROM musubi_domain_feedback WHERE profile_id=$1 AND domain=$2) AND profile_id=$1 AND domain=$2 RETURNING item_id,action',[p.id,domain]);
  return {undone:r.rows[0]??null};
+});
+
+// ============================================================================
+// Public Read-Only Data & Scraper API v1 (/api/public/v1/*)
+// Clean paginated JSON + single-shot NDJSON bulk export for external scrapers,
+// strictly read-only and isolated from private user/session/feedback tables.
+// ============================================================================
+const checkPublicApiAccess=(req:any,reply:any):boolean=>{
+ const requiredKey=process.env.SCRAPER_API_KEY?.trim();
+ if(requiredKey){
+  const provided=String(req.headers['x-api-key']||(req.query as any)?.api_key||'').trim();
+  if(provided!==requiredKey){
+   reply.code(401).send({error:'Invalid or missing API key (send header x-api-key or ?api_key=...)'});
+   return false;
+  }
+ }
+ reply.header('Cache-Control','public, max-age=300');
+ return true;
+};
+
+app.get('/api/public/v1/docs',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const base=`${req.protocol}://${req.headers['x-forwarded-host']||req.headers.host||''}`;
+ return {
+  name:'Project Musubi Public Data API',
+  version:'1.0.5',
+  readOnly:true,
+  authRequired:Boolean(process.env.SCRAPER_API_KEY?.trim()),
+  authHeader:'x-api-key',
+  endpoints:[
+   {method:'GET',path:'/api/public/v1/anime',description:'Paginated SFW anime catalog',query:'page=1&limit=50&genre=Action&theme=Space&type=TV&minScore=7.5&q=bebop'},
+   {method:'GET',path:'/api/public/v1/anime/:id',description:'Single anime dossier + cached spoiler-free characters & review count',query:'fetch_characters=true'},
+   {method:'GET',path:'/api/public/v1/export/anime.ndjson',description:'Single-request NDJSON bulk export of entire SFW anime catalog (12,000+ titles)',query:'include_cached_characters=true'},
+   {method:'GET',path:'/api/public/v1/manga',description:'Paginated Manga & Light Novel catalog from YomiMatch cache',query:'page=1&limit=50&format=MANGA'},
+   {method:'GET',path:'/api/public/v1/manga/:id/characters',description:'Spoiler-free characters & early-story relationships for a Manga/LN (AniList ID)'},
+   {method:'GET',path:'/api/public/v1/vn',description:'Paginated Visual Novel catalog from VNDB/PostgreSQL',query:'page=1&limit=50&q=fate'},
+   {method:'GET',path:'/api/public/v1/tracks',description:'Paginated Japanese music catalog from OtoMatch/PostgreSQL',query:'page=1&limit=50&genre=City+Pop'},
+  ],
+  examples:{
+   curl:`curl -s "${base}/api/public/v1/anime?page=1&limit=20&genre=Sci-Fi"`,
+   ndjson:`curl -s "${base}/api/public/v1/export/anime.ndjson" -o musubi_anime.ndjson`,
+   python:`import requests; data = requests.get("${base}/api/public/v1/anime", params={"page": 1, "limit": 50}).json()`,
+  },
+ };
+});
+
+app.get('/api/public/v1/anime',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const q=z.object({
+  page:z.coerce.number().int().min(1).default(1),
+  limit:z.coerce.number().int().min(1).max(100).default(50),
+  genre:z.string().trim().max(60).optional(),
+  theme:z.string().trim().max(60).optional(),
+  type:z.string().trim().max(40).optional(),
+  q:z.string().trim().max(120).optional(),
+  minScore:z.coerce.number().min(0).max(10).optional(),
+ }).safeParse(req.query);
+ if(!q.success)return reply.code(400).send({error:'Invalid query parameters'});
+ const {page,limit,genre,theme,type,q:search,minScore}=q.data;
+ const searchLower=search?.toLowerCase()||'';
+ const genreLower=genre?.toLowerCase()||'';
+ const themeLower=theme?.toLowerCase()||'';
+ const typeLower=type?.toLowerCase()||'';
+
+ const filtered=catalog.filter((a)=>{
+  if(isNsfwAnime(a))return false;
+  if(genreLower&&!a.genres.some((g)=>g.toLowerCase()===genreLower))return false;
+  if(themeLower&&!a.themes.some((t)=>t.toLowerCase()===themeLower))return false;
+  if(typeLower&&a.type.toLowerCase()!==typeLower)return false;
+  if(minScore!==undefined&&(a.score===null||a.score<minScore))return false;
+  if(searchLower&&!a.title.toLowerCase().includes(searchLower)&&!(a.titleEnglish||'').toLowerCase().includes(searchLower))return false;
+  return true;
+ });
+ const total=filtered.length;
+ const totalPages=Math.max(1,Math.ceil(total/limit));
+ const offset=(page-1)*limit;
+ const items=filtered.slice(offset,offset+limit);
+ return {
+  data:items,
+  pagination:{page,limit,total,totalPages,hasMore:offset+items.length<total},
+ };
+});
+
+app.get('/api/public/v1/anime/:id',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const id=Number((req.params as any).id);
+ const item=engine.byId.get(id);
+ if(!item||isNsfwAnime(item))return reply.code(404).send({error:'Anime not found'});
+ const fetchChars=String((req.query as any)?.fetch_characters||'false')==='true';
+ let charactersPayload:any=null;
+ if(fetchChars){
+  charactersPayload=await fetchMediaCharacters(db,'anime',id,item.synopsis||'');
+ }else{
+  const cRow=await db.query('SELECT payload FROM media_characters_cache WHERE media_type=$1 AND external_id=$2',['anime',id]);
+  charactersPayload=cRow.rows[0]?.payload??null;
+ }
+ const rRow=await db.query('SELECT reviews, source FROM anime_reviews_cache WHERE anime_id=$1',[id]);
+ const cachedReviews=Array.isArray(rRow.rows[0]?.reviews)?rRow.rows[0].reviews:[];
+ return {
+  data:item,
+  characters:charactersPayload?.characters??[],
+  relationships:charactersPayload?.relationships??[],
+  reviewsSummary:{
+   count:cachedReviews.length,
+   source:rRow.rows[0]?.source??null,
+  },
+ };
+});
+
+app.get('/api/public/v1/export/anime.ndjson',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const includeChars=String((req.query as any)?.include_cached_characters||'false')==='true';
+ const charMap=new Map<number,any>();
+ if(includeChars){
+  const cRows=await db.query("SELECT external_id, payload FROM media_characters_cache WHERE media_type='anime'");
+  for(const r of cRows.rows)charMap.set(Number(r.external_id),r.payload);
+ }
+ reply.header('Content-Type','application/x-ndjson; charset=utf-8');
+ reply.header('Content-Disposition','attachment; filename="musubi_anime_catalog.ndjson"');
+ const lines:string[]=[];
+ for(const a of catalog){
+  if(isNsfwAnime(a))continue;
+  if(includeChars){
+   const cp=charMap.get(a.id);
+   lines.push(JSON.stringify({...a,characters:cp?.characters??[],relationships:cp?.relationships??[]}));
+  }else{
+   lines.push(JSON.stringify(a));
+  }
+ }
+ return reply.send(lines.join('\n')+'\n');
+});
+
+app.get('/api/public/v1/manga',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const page=Math.max(1,Number((req.query as any)?.page||1)||1);
+ const limit=Math.max(1,Math.min(100,Number((req.query as any)?.limit||50)||50));
+ const fmt=String((req.query as any)?.format||'').toUpperCase();
+ const rows=await db.query('SELECT payload FROM musubi_yomi_cache ORDER BY fetched_at DESC LIMIT 40');
+ const byId=new Map<number,any>();
+ for(const row of rows.rows){
+  const p=row.payload;
+  for(const list of [p?.adaptations,p?.coldStart,p?.deck]){
+   if(!Array.isArray(list))continue;
+   for(const item of list){
+    if(item&&Number.isInteger(item.id)&&!byId.has(item.id)){
+     if(fmt&&String(item.format||'').toUpperCase()!==fmt)continue;
+     byId.set(item.id,item);
+    }
+   }
+  }
+ }
+ const all=[...byId.values()];
+ const total=all.length;
+ const offset=(page-1)*limit;
+ return {
+  data:all.slice(offset,offset+limit),
+  pagination:{page,limit,total,totalPages:Math.max(1,Math.ceil(total/limit)),hasMore:offset+limit<total},
+ };
+});
+
+app.get('/api/public/v1/manga/:id/characters',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const id=Number((req.params as any).id);
+ if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid Manga/LN ID'});
+ return fetchMediaCharacters(db,'manga',id,'');
+});
+
+app.get('/api/public/v1/vn',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const page=Math.max(1,Number((req.query as any)?.page||1)||1);
+ const limit=Math.max(1,Math.min(100,Number((req.query as any)?.limit||50)||50));
+ const search=String((req.query as any)?.q||'').trim();
+ const offset=(page-1)*limit;
+ const where=search?'WHERE nsfw=false AND (title ILIKE $1 OR title_original ILIKE $1)':'WHERE nsfw=false';
+ const countParams=search?[`%${search}%`]:[];
+ const cntRes=await db.query(`SELECT COUNT(*)::int AS cnt FROM visual_novels ${where}`,countParams);
+ const total=Number(cntRes.rows[0]?.cnt??0);
+ const dataParams=search?[`%${search}%`,limit,offset]:[limit,offset];
+ const dataRes=await db.query(
+  `SELECT id,title,title_original,year,score,vote_count,length_label,platforms,genres,themes,developers,olang,has_vietnamese,hook,synopsis,image_url,hero_image_url,vndb_url,store_url
+   FROM visual_novels ${where}
+   ORDER BY COALESCE(vote_count,0) DESC, COALESCE(score,0) DESC
+   LIMIT $${search?2:1} OFFSET $${search?3:2}`,
+  dataParams
+ );
+ return {
+  data:dataRes.rows,
+  pagination:{page,limit,total,totalPages:Math.max(1,Math.ceil(total/limit)),hasMore:offset+dataRes.rows.length<total},
+ };
+});
+
+app.get('/api/public/v1/tracks',async(req,reply)=>{
+ if(!checkPublicApiAccess(req,reply))return;
+ const page=Math.max(1,Number((req.query as any)?.page||1)||1);
+ const limit=Math.max(1,Math.min(100,Number((req.query as any)?.limit||50)||50));
+ const genre=String((req.query as any)?.genre||'').trim();
+ const offset=(page-1)*limit;
+ const where=genre?'WHERE $1 = ANY(music_genres)':'';
+ const countParams=genre?[genre]:[];
+ const cntRes=await db.query(`SELECT COUNT(*)::int AS cnt FROM oto_tracks ${where}`,countParams);
+ const total=Number(cntRes.rows[0]?.cnt??0);
+ const dataParams=genre?[genre,limit,offset]:[limit,offset];
+ const dataRes=await db.query(
+  `SELECT id,title,artist,album,year,music_genres,moods,era,bpm,camelot_key,energy,cultural_story,song_meaning,is_instrumental,artwork_url,apple_music_url,source
+   FROM oto_tracks ${where}
+   ORDER BY year DESC, title ASC
+   LIMIT $${genre?2:1} OFFSET $${genre?3:2}`,
+  dataParams
+ );
+ return {
+  data:dataRes.rows,
+  pagination:{page,limit,total,totalPages:Math.max(1,Math.ceil(total/limit)),hasMore:offset+dataRes.rows.length<total},
+ };
 });
 const port=Number(process.env.PORT||3001);
 const host=process.env.API_HOST||'127.0.0.1';
