@@ -3,7 +3,8 @@ import type { SeerReviewInput } from '@animatch/engine';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const REVIEW_MEM_CACHE = new Map<number, { reviews: SeerReviewInput[]; source: string; fetchedAt: number }>();
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const EMPTY_CACHE_TTL_MS = 5 * 60 * 1000;
 
 async function fetchFromAniList(malId: number): Promise<SeerReviewInput[]> {
   const query = `query ($idMal: Int) {
@@ -79,17 +80,20 @@ export async function fetchAnimeReviewsForSeer(
   malId: number
 ): Promise<{ reviews: SeerReviewInput[]; source: string }> {
   const mem = REVIEW_MEM_CACHE.get(malId);
-  if (mem && Date.now() - mem.fetchedAt < CACHE_TTL_MS) {
-    return { reviews: mem.reviews, source: mem.source };
+  if (mem) {
+    const ttl = mem.reviews.length > 0 ? CACHE_TTL_MS : EMPTY_CACHE_TTL_MS;
+    if (Date.now() - mem.fetchedAt < ttl) {
+      return { reviews: mem.reviews, source: mem.source };
+    }
   }
 
   if (db) {
     try {
       const cached = await db.query(
-        "SELECT reviews, source FROM anime_reviews_cache WHERE anime_id=$1 AND fetched_at > now() - interval '7 days'",
+        "SELECT reviews, source FROM anime_reviews_cache WHERE anime_id=$1 AND jsonb_array_length(reviews) > 0 AND fetched_at > now() - interval '90 days'",
         [malId]
       );
-      if (cached.rowCount && Array.isArray(cached.rows[0]?.reviews)) {
+      if (cached.rowCount && Array.isArray(cached.rows[0]?.reviews) && cached.rows[0].reviews.length > 0) {
         const reviews = cached.rows[0].reviews as SeerReviewInput[];
         const source = String(cached.rows[0].source || 'AniList');
         REVIEW_MEM_CACHE.set(malId, { reviews, source, fetchedAt: Date.now() });

@@ -1,0 +1,70 @@
+name: Import Anime Reviews for SEER (Cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of top anime to import viewer reviews for (e.g. 600, 1200, 2500)"
+        required: false
+        default: "1200"
+      jikan_fallback:
+        description: "Fallback to Jikan (MAL) when AniList has 0 reviews"
+        required: false
+        type: boolean
+        default: true
+      refresh:
+        description: "Re-fetch anime that already have cached reviews"
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: "Preview without writing to Neon PostgreSQL"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-anime-reviews
+  cancel-in-progress: false
+
+jobs:
+  import-reviews:
+    name: Pull Viewer Reviews (AniList + Jikan) -> Neon DB
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+    steps:
+      - name: Verify DATABASE_URL secret is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Missing DATABASE_URL secret. Add it in GitHub Repo -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Pull real anime reviews into Neon PostgreSQL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          npm run reviews:import -- \
+            --limit=${{ inputs.limit || '1200' }} \
+            --jikan-fallback=${{ inputs.jikan_fallback == false && 'false' || 'true' }} \
+            --refresh=${{ inputs.refresh == true && 'true' || 'false' }} \
+            --dry-run=${{ inputs.dry_run == true && 'true' || 'false' }}

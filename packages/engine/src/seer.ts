@@ -66,12 +66,12 @@ const STOP_WORDS = new Set([
 ]);
 
 const ASPECT_LEXICON: Record<SeerAspect, RegExp> = {
-  story: /\b(story|plot|narrative|writing|written|script|arc|arcs|episodic|storytelling|premise|dialogue|screenplay|pacing of the plot|twist|conflict|world[\s-]?building)\b/i,
-  visual: /\b(animation|animated|art\s*style|artstyle|artwork|visual|visuals|cinematography|aesthetic|aesthetics|palette|color|colors|colour|lighting|sakuga|direction|directing|frames?|scenery|background|backgrounds|choreography|fluid|gorgeous|stunning|hand[\s-]?drawn|cel)\b/i,
-  music: /\b(music|soundtrack|ost|score|composer|jazz|blues|rock|song|songs|opening|ending|op|ed|audio|sound\s*design|voice\s*acting|seiyuu|melody|piano|orchestra|acoustic|tracks?)\b/i,
-  characters: /\b(character|characters|protagonist|cast|chemistry|dynamic|dynamics|development|backstory|personality|personalities|ensemble|hero|heroine|villain|antagonist|memorable\s+cast|relatable)\b/i,
-  atmosphere: /\b(atmosphere|atmospheric|vibe|vibes|mood|tone|melanchol\w*|nostalg\w*|immersive|pacing|chill|dreamy|noir|bittersweet|emotional|heartwarming|intense|tense|thrilling|unforgettable|cozy|bleak|dark\s+tone|relaxing)\b/i,
-  theme: /\b(theme|themes|existential|philosoph\w*|psychological|sci[\s-]?fi|cyberpunk|space|action|romance|comedy|drama|fantasy|mystery|thriller|horror|slice\s+of\s+life|mecha|historical|supernatural|adventure|satire|coming\s+of\s+age|humanity|loneliness|identity|freedom)\b/i,
+  story: /\b(story|plot|narrative|writing|written|script|arc|arcs|episodic|storytelling|premise|dialogue|screenplay|twist|conflict|world[\s-]?building|episodes?|masterpiece|journey|world)\b/i,
+  visual: /\b(animation|animated|art\s*style|artstyle|artwork|art|visual|visuals|cinematography|aesthetic|aesthetics|palette|color|colors|colour|lighting|sakuga|direction|directing|frames?|scenery|background|backgrounds|choreography|fluid|gorgeous|stunning|hand[\s-]?drawn|cel|style)\b/i,
+  music: /\b(music|soundtrack|ost|score|composer|jazz|blues|rock|song|songs|opening|ending|op|ed|audio|sound\s*design|sound|voice\s*acting|voice|seiyuu|melody|piano|orchestra|acoustic|tracks?)\b/i,
+  characters: /\b(character|characters|protagonist|cast|chemistry|dynamic|dynamics|development|backstory|personality|personalities|ensemble|hero|heroine|villain|antagonist|relatable|growth|relationships?)\b/i,
+  atmosphere: /\b(atmosphere|atmospheric|vibe|vibes|mood|tone|melanchol\w*|nostalg\w*|immersive|pacing|chill|dreamy|noir|bittersweet|emotional|heartwarming|intense|tense|thrilling|unforgettable|cozy|bleak|dark\s+tone|relaxing|funny|humor|comedy|experience|classic)\b/i,
+  theme: /\b(theme|themes|existential|philosoph\w*|psychological|sci[\s-]?fi|cyberpunk|space|action|fights?|romance|comedy|drama|fantasy|mystery|thriller|horror|slice\s+of\s+life|mecha|historical|supernatural|adventure|satire|coming\s+of\s+age|humanity|loneliness|identity|freedom)\b/i,
 };
 
 const POS_WORDS = /\b(great|amazing|brilliant|masterpiece|incredible|fantastic|superb|excellent|phenomenal|gorgeous|stunning|beautiful|iconic|compelling|memorable|captivating|outstanding|wonderful|solid|engaging|unique|top[\s-]?notch|impressive|seamless|effortless|heartfelt|satisfying|rich|refined|clever|sharp|best|love|loved|shines|elevates|stands\s+out|timeless)\b/gi;
@@ -94,9 +94,10 @@ export function sanitizeReviewText(raw: string): string {
     .replace(/https?:\/\/\S+/g, ' ')
     // Strip HTML tags
     .replace(/<[^>]+>/g, ' ')
-    // Strip markdown headings/formatting
+    // Strip markdown headings/formatting while turning paragraph breaks into sentence boundaries
     .replace(/^#{1,6}\s+.*$/gm, ' ')
     .replace(/[*_~`>|]/g, '')
+    .replace(/\r?\n{2,}/g, '. ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -112,9 +113,9 @@ export function splitReviewSentences(raw: string): string[] {
   const seen = new Set<string>();
   for (const chunk of chunks) {
     const s = chunk.replace(/<DOT>/g, '.').replace(/\s+/g, ' ').trim();
-    if (s.length < 36 || s.length > 260) continue;
+    if (s.length < 28 || s.length > 340) continue;
     const words = s.split(/\s+/);
-    if (words.length < 6) continue;
+    if (words.length < 5) continue;
     // Reject all-caps shouting or heavy punctuation noise
     const letters = s.replace(/[^a-zA-Z]/g, '');
     if (letters.length < 20) continue;
