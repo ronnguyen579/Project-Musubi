@@ -1481,25 +1481,20 @@ function App() {
         <div className="auth-gate-screen">
           <header className="auth-gate-header">
             <Logo app="musubi" />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.12em' }}>
-                ANIMATCH · YOMIMATCH · OTOMATCH · PLAYMATCH · TABIMATCH
-              </span>
-              <label className="topbar-theme-picker" title={tr(language, 'topbar.langTitle')}>
-                <Globe size={13} strokeWidth={1.6} />
-                <select
-                  aria-label={tr(language, 'topbar.langTitle')}
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value as DisplayLanguage)}
-                >
-                  {LANGUAGE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <label className="topbar-theme-picker" title={tr(language, 'topbar.langTitle')}>
+              <Globe size={13} strokeWidth={1.6} />
+              <select
+                aria-label={tr(language, 'topbar.langTitle')}
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as DisplayLanguage)}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </header>
           <div className="auth-gate-grid">
             <div className="auth-gate-copy">
@@ -1508,11 +1503,6 @@ function App() {
                 {tr(language, 'auth.headline')} <em>{tr(language, 'auth.headlineEm')}</em>
               </h1>
               <p>{tr(language, 'auth.sub')}</p>
-              <div className="auth-gate-pills">
-                <span>HttpOnly Session Cookie</span>
-                <span>Google Sign-In</span>
-                <span>5-Domain Library &amp; Playlists</span>
-              </div>
             </div>
             <AuthModal
               apiFetch={api}
