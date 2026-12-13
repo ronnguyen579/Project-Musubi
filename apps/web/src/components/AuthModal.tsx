@@ -244,11 +244,18 @@ export function AuthModal({
     script.async = true;
     script.defer = true;
     script.dataset.recaptchaApi = '1';
+    const onScriptError = () => {
+      if (!cancelled) {
+        setError('Không tải được Google reCAPTCHA (có thể do trình chặn quảng cáo hoặc CSP). Vui lòng tắt AdBlock cho trang này rồi tải lại.');
+      }
+    };
     script.addEventListener('load', mountWidget);
+    script.addEventListener('error', onScriptError);
     document.head.appendChild(script);
     return () => {
       cancelled = true;
       script.removeEventListener('load', mountWidget);
+      script.removeEventListener('error', onScriptError);
     };
   }, [authCfg.recaptchaMode, authCfg.recaptchaSiteKey, otpStep, accountTrack]);
 
@@ -703,13 +710,6 @@ export function AuthModal({
         </form>
       ) : (
         <>
-          <p className="auth-sub">
-            {mode === 'register' && hasAnonProgress && lang !== 'en'
-              ? 'Tạo tài khoản để đồng bộ toàn bộ thư viện 5 phân hệ (Anime, Manga, VN, Địa điểm, Âm nhạc) và Playlist riêng trên mọi thiết bị.'
-              : tr(lang, 'auth.modalSub')}
-          </p>
-
-          {/* Explicit separation: Web Account vs Google Account */}
           <div className="auth-track-switch" role="tablist" aria-label="Loại tài khoản">
             <button
               type="button"
@@ -737,10 +737,6 @@ export function AuthModal({
             </button>
           </div>
 
-          <div className="auth-isolation-note">
-            Tài khoản <strong>Web</strong> và tài khoản <strong>Google</strong> được tách biệt hoàn toàn (dữ liệu, Taste DNA &amp; thư viện riêng) ngay cả khi sử dụng cùng một địa chỉ Gmail.
-          </div>
-
           {accountTrack === 'google' ? (
             <div className="auth-google-section">
               {renderRecaptchaBlock()}
@@ -748,13 +744,10 @@ export function AuthModal({
                 <div className="auth-google-box">
                   <div ref={googleBtnRef} className="auth-google-slot" />
                   {!googleReady && <small className="muted">Loading Google Sign-In…</small>}
-                  <small className="muted" style={{ textAlign: 'center', fontSize: 11.5 }}>
-                    Sau khi xác thực Google, hệ thống sẽ gửi mã xác minh 6 chữ số đến Gmail của bạn.
-                  </small>
                 </div>
               ) : (
                 <div className="auth-error">
-                  Đăng nhập Google hiện chưa được kích hoạt trên máy chủ này. Bạn có thể chuyển sang tab <strong>Tài khoản Web</strong> để đăng ký/đăng nhập bằng Gmail.
+                  Đăng nhập Google hiện chưa khả dụng. Vui lòng dùng <strong>Tài khoản Web</strong>.
                 </div>
               )}
               {error && <div className="auth-error">{error}</div>}
