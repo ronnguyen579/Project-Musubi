@@ -428,6 +428,35 @@ export function buildTabiMapUrls(lat: number, lng: number, name: string, prefect
  };
 }
 
+export async function findTabiSpotById(spotId: string): Promise<TabiSpot | null> {
+ const spot = TABI_CATALOG.find(s => s.id === spotId);
+ if (!spot) return null;
+ await resolveSpotImages([spot]);
+ const mapLinks = buildTabiMapUrls(spot.coordinates.lat, spot.coordinates.lng, spot.name, spot.prefecture);
+ return {
+  id: spot.id,
+  name: spot.name,
+  nameJa: spot.nameJa,
+  prefecture: spot.prefecture,
+  region: spot.region,
+  bestSeason: spot.bestSeason,
+  atmosphere: spot.atmosphere,
+  culturalTags: spot.culturalTags,
+  visualAffinities: spot.visualAffinities,
+  animeParallels: spot.animeParallels,
+  sceneConnection: spot.sceneConnection,
+  imageUrl: tabiImageCache.get(spot.id) ?? spot.fallbackImageUrl ?? null,
+  hook: spot.hook,
+  culturalStory: spot.culturalStory,
+  travelTip: spot.travelTip,
+  ...mapLinks,
+  coordinates: spot.coordinates,
+  matchScore: 90,
+  matchedSignals: spot.atmosphere.slice(0, 3),
+  explanation: `Địa điểm hành hương văn hóa tại ${spot.prefecture} (${spot.region}).`,
+ };
+}
+
 export async function buildTabiBridge(input: {
  topGenres: string[];
  topThemes: string[];

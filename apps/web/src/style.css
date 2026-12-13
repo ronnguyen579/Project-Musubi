@@ -11558,3 +11558,395 @@ main {
   color: #d61f26;
   font-weight: 700;
 }
+
+/* ==========================================================================
+   Auth Split (Google vs Web), 6-Digit Gmail OTP, reCAPTCHA, New Profile Modal,
+   One-Time Changelog Banner & Library Item Dossier
+   ========================================================================== */
+.auth-track-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.auth-track-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.auth-track-switch button.active {
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+}
+
+.auth-isolation-note {
+  padding: 9px 11px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  border: 1px dashed var(--border-hairline);
+  background: var(--bg-canvas);
+}
+
+.auth-google-section {
+  display: grid;
+  gap: 14px;
+}
+
+.auth-captcha-box {
+  padding: 11px 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  display: grid;
+  gap: 10px;
+}
+
+.auth-captcha-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.auth-captcha-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-captcha-head small {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.auth-recaptcha-slot {
+  display: flex;
+  justify-content: center;
+  min-height: 78px;
+  overflow-x: auto;
+}
+
+.auth-builtin-captcha {
+  display: grid;
+  gap: 10px;
+}
+
+.auth-captcha-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-captcha-check input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.auth-captcha-challenge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-captcha-prompt {
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.auth-captcha-challenge-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 13px;
+}
+
+.auth-captcha-refresh {
+  padding: 8px 10px !important;
+}
+
+.auth-provider-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.auth-provider-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+}
+
+.auth-provider-pill.google {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.auth-provider-pill.web {
+  border-color: rgba(126, 179, 150, 0.4);
+  background: rgba(126, 179, 150, 0.1);
+  color: var(--sem-positive);
+}
+
+.auth-otp-step {
+  display: grid;
+  gap: 14px;
+}
+
+.auth-otp-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid var(--border-hairline);
+}
+
+.auth-otp-status.ok {
+  border-color: rgba(126, 179, 150, 0.45);
+  background: rgba(126, 179, 150, 0.1);
+  color: var(--sem-positive);
+}
+
+.auth-otp-status.preview {
+  border-color: rgba(217, 165, 65, 0.5);
+  background: rgba(217, 165, 65, 0.12);
+  color: var(--ink-primary);
+}
+
+.auth-otp-preview-code {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  border: 1px solid var(--accent);
+  background: var(--bg-canvas);
+  color: var(--accent);
+}
+
+.auth-otp-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.auth-otp-inputs input {
+  height: 48px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+.auth-otp-inputs input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.auth-otp-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+/* One-time Changelog Release Modal Banner & Footer */
+.changelog-once-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.changelog-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* New Profile Irreversible Warning Modal */
+.pref-danger-zone {
+  border-color: color-mix(in srgb, var(--sem-negative) 38%, var(--border-hairline));
+}
+
+.danger-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(6, 6, 8, 0.8);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.danger-confirm-modal {
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg-surface);
+  border: 1px solid var(--sem-negative);
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.danger-confirm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.danger-confirm-head h2 {
+  margin: 4px 0 0;
+  font-size: 22px;
+}
+
+.danger-confirm-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--sem-negative) 55%, transparent);
+  background: color-mix(in srgb, var(--sem-negative) 14%, transparent);
+  color: var(--sem-negative);
+}
+
+.danger-confirm-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.danger-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--sem-negative) 35%, var(--border-hairline));
+  background: color-mix(in srgb, var(--sem-negative) 7%, var(--bg-canvas));
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.danger-confirm-check input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--sem-negative);
+}
+
+.danger-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.danger-solid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border: 1px solid var(--sem-negative);
+  background: var(--sem-negative);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.danger-solid-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* My Library Item Dossier Media Variants */
+.lib-detail-square {
+  aspect-ratio: 1 / 1;
+}
+
+.lib-detail-landscape {
+  aspect-ratio: 4 / 3;
+}
+
+.lib-detail-lyrics {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.7;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+:root[data-theme='brutalism'] .danger-confirm-modal,
+:root[data-theme='brutalism'] .auth-captcha-box {
+  border: 2.5px solid #000000;
+  box-shadow: 5px 5px 0 #000000;
+}
+
+:root[data-theme='manga'] .danger-confirm-modal,
+:root[data-theme='manga'] .auth-captcha-box {
+  border: 2px solid #0b0b0b;
+  box-shadow: 4px 4px 0 #0b0b0b;
+}

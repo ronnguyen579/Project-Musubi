@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Database, History, Palette, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, Database, History, Palette, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { DisplayLanguage } from '../lib/i18n';
 
 export type ChangelogCategory = 'all' | 'feature' | 'data' | 'ui' | 'security';
@@ -16,6 +16,25 @@ interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: 'v1.1.0',
+    date: '13/12/2026',
+    tag: 'feature',
+    titleVi: 'Xem chi tiết 5 thế giới trong My Library, New Profile, Bảo mật OTP 6 số & reCAPTCHA',
+    titleEn: 'Full 5-World Library Inspector, New Profile Reset, 6-Digit Gmail OTP & reCAPTCHA',
+    itemsVi: [
+      'My Library hỗ trợ nhấp chuột trái xem đầy đủ hồ sơ chi tiết cho cả Manga/Light Novel, Âm nhạc (nghe thử 30s & lời bài hát), Visual Novel (VNDB dossier đầy đủ) và Địa điểm (Street View & Bản đồ) tương tự Anime.',
+      'Thêm nút Tạo hồ sơ mới (New Profile) trong Preferences kèm hộp thoại cảnh báo không thể hoàn tác để khởi tạo lại Taste DNA từ đầu.',
+      'Tách biệt hoàn toàn Tài khoản Google và Tài khoản Web (kể cả khi dùng cùng một Gmail), bổ sung xác minh mã 6 chữ số gửi về Gmail và bước xác minh reCAPTCHA khi đăng nhập.',
+      'Tích hợp thuật toán giải thích gợi ý SEER-Greedy từ đánh giá thực tế, thẻ Nhân vật & Mối quan hệ không spoiler, 2 theme mới (Neo Brutalism & Manga Screentone), cùng màn hình thông báo cập nhật hiện 1 lần duy nhất.',
+    ],
+    itemsEn: [
+      'Left-click any saved Manga/Light Novel, Music track (30s preview & lyrics), Visual Novel (full VNDB dossier), or Pilgrimage Spot (Street View & Map) in My Library to inspect full details just like Anime.',
+      'Added a New Profile button inside Preferences with an irreversible warning dialog to reset Taste DNA and restart onboarding cleanly.',
+      'Separated Google Accounts and Web Accounts completely (even when sharing the same Gmail), added 6-digit Gmail OTP verification, and added reCAPTCHA checks on login.',
+      'Added SEER-Greedy review-backed explanations, spoiler-free Characters & Early Relationships, Neo Brutalism & Manga Screentone themes, and a one-time What’s New release modal.',
+    ],
+  },
   {
     version: 'v1.0.5',
     date: '08/12/2026',
@@ -108,6 +127,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     ],
   },
 ];
+
+export const LATEST_CHANGELOG_VERSION = CHANGELOG_ENTRIES[0].version;
 
 function ChangelogContent({
   lang,
@@ -214,8 +235,17 @@ export function ChangelogModal({
   lang: DisplayLanguage;
   onClose: () => void;
 }) {
+  const isEn = lang === 'en';
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="changelog-backdrop" role="dialog" aria-modal="true" aria-label="Changelog" onClick={onClose} data-no-auto-translate="true">
+    <div className="changelog-backdrop" role="dialog" aria-modal="true" aria-label="What's New" onClick={onClose} data-no-auto-translate="true">
       <motion.div
         className="changelog-modal"
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -224,7 +254,20 @@ export function ChangelogModal({
         transition={{ duration: 0.18 }}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="changelog-once-banner">
+          <Sparkles size={13} strokeWidth={1.7} />
+          <span>
+            {isEn
+              ? `New Update ${LATEST_CHANGELOG_VERSION} · Shown once — won’t appear again after closing.`
+              : `Bản cập nhật mới ${LATEST_CHANGELOG_VERSION} · Chỉ hiển thị một lần duy nhất, sau khi tắt sẽ không hiện lại.`}
+          </span>
+        </div>
         <ChangelogContent lang={lang} onClose={onClose} />
+        <div className="changelog-modal-footer">
+          <button type="button" className="primary" onClick={onClose}>
+            <Check size={14} strokeWidth={1.8} /> {isEn ? 'Got it, close' : 'Đã hiểu, đóng thông báo'}
+          </button>
+        </div>
       </motion.div>
     </div>
   );
