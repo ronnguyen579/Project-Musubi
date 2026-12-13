@@ -10,6 +10,16 @@ import { fileURLToPath } from 'node:url';
 import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS, synthesizeSeerExplanation } from '@animatch/engine';
 import { fetchAnimeReviewsForSeer } from './seerReviews.js';
 import { fetchMediaCharacters } from './characters.js';
+import {
+ createBuiltinCaptchaChallenge,
+ deliverOtpEmail,
+ generateSixDigitOtp,
+ getAuthSecurityConfig,
+ hashOtpCode,
+ isGmailAddress,
+ verifyOtpCodeHash,
+ verifyRecaptchaSubmission,
+} from './authSecurity.js';
 import {buildTitleIndex,datasetMissing,sequelHint,titlePrerequisites} from './franchiseGate.js';
 import type { Anime, Profile, Action, YomiAction, YomiFormat, YomiReview, PlayReview, PlayNicheCollection } from '@animatch/shared';
 import { z } from 'zod';
@@ -24,6 +34,7 @@ import {
  fetchDiverseJapaneseMusicCatalog,
  fetchOtoTrackLyrics,
  fetchOtoTrackPreview,
+ findOtoTrackById,
  isAllowedOtoAudioUrl,
  upsertOtoTracks,
  type DomainFeedbackRow,
@@ -39,7 +50,7 @@ import {
  resolvePlayTrailer,
  upsertVisualNovels,
 } from './play.js';
-import { buildTabiBridge } from './tabi.js';
+import { buildTabiBridge, findTabiSpotById } from './tabi.js';
 const db=new pg.Pool({connectionString:process.env.DATABASE_URL, max:20, idleTimeoutMillis:30_000, connectionTimeoutMillis:10_000});
 const app=Fastify({
  logger:{
@@ -125,6 +136,7 @@ await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS demograp
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS nsfw_enabled BOOLEAN NOT NULL DEFAULT false");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS tutorial_completed BOOLEAN NOT NULL DEFAULT false");
+await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS last_seen_changelog_version TEXT NOT NULL DEFAULT ''");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS excluded_genres TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("ALTER TABLE IF EXISTS profiles ADD COLUMN IF NOT EXISTS excluded_themes TEXT[] NOT NULL DEFAULT '{}'");
 await db.query("ALTER TABLE IF EXISTS anime ADD COLUMN IF NOT EXISTS demographics TEXT[] NOT NULL DEFAULT '{}'");
@@ -144,11 +156,16 @@ await db.query("CREATE TABLE IF NOT EXISTS oto_tracks (id TEXT PRIMARY KEY, titl
 await db.query("CREATE TABLE IF NOT EXISTS musubi_play_collections (id TEXT PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, curator_name TEXT NOT NULL DEFAULT 'Curator', title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', niche_tags TEXT[] NOT NULL DEFAULT '{}', item_ids TEXT[] NOT NULL DEFAULT '{}', source_kind TEXT NOT NULL DEFAULT 'animatch', source_url TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("ALTER TABLE IF EXISTS musubi_play_collections ADD COLUMN IF NOT EXISTS source_kind TEXT NOT NULL DEFAULT 'animatch'");
 await db.query("ALTER TABLE IF EXISTS musubi_play_collections ADD COLUMN IF NOT EXISTS source_url TEXT NOT NULL DEFAULT ''");
-await db.query("CREATE TABLE IF NOT EXISTS user_accounts (id UUID PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT, google_sub TEXT UNIQUE, avatar_url TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '', banner_color TEXT NOT NULL DEFAULT '#d94c3a', profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS user_accounts (id UUID PRIMARY KEY, email TEXT NOT NULL, auth_provider TEXT NOT NULL DEFAULT 'local' CHECK (auth_provider IN ('local','google')), password_hash TEXT, google_sub TEXT UNIQUE, avatar_url TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '', banner_color TEXT NOT NULL DEFAULT '#d94c3a', profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'local'");
+await db.query("UPDATE user_accounts SET auth_provider='google' WHERE google_sub IS NOT NULL AND password_hash IS NULL AND auth_provider='local'");
+await db.query("ALTER TABLE IF EXISTS user_accounts DROP CONSTRAINT IF EXISTS user_accounts_email_key");
+await db.query("CREATE UNIQUE INDEX IF NOT EXISTS user_accounts_email_provider_uniq ON user_accounts(email, auth_provider)");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS banner_color TEXT NOT NULL DEFAULT '#d94c3a'");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'dark'");
 await db.query("ALTER TABLE IF EXISTS user_accounts ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'default'");
+await db.query("CREATE TABLE IF NOT EXISTS auth_email_otps (challenge_id UUID PRIMARY KEY, email TEXT NOT NULL, auth_provider TEXT NOT NULL CHECK (auth_provider IN ('local','google')), purpose TEXT NOT NULL CHECK (purpose IN ('login','register','google')), code_hash TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb, attempts INTEGER NOT NULL DEFAULT 0, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_sessions (token_hash TEXT PRIMARY KEY, account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_library_folders (id UUID PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, domain TEXT NOT NULL CHECK (domain IN ('anime','yomi','play','tabi','oto')), name TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '#d94c3a', position INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_library_folder_items (folder_id UUID NOT NULL REFERENCES user_library_folders(id) ON DELETE CASCADE, item_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', meta JSONB NOT NULL DEFAULT '{}'::jsonb, position INTEGER NOT NULL DEFAULT 0, added_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (folder_id, item_id))");
@@ -227,7 +244,7 @@ const clearSessionCookie=(req:any,reply:any)=>{
 };
 
 const PROFILE_CACHE_TTL_MS=60_000;
-const profileCache=new Map<string,{row:any;account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;theme:string;hasPassword:boolean}|null;expiresAt:number}>();
+const profileCache=new Map<string,{row:any;account:{id:string;email:string;authProvider:'local'|'google';avatarUrl:string;bio:string;bannerColor:string;theme:string;language:string;hasPassword:boolean}|null;expiresAt:number}>();
 const invalidateProfileCacheById=(profileId:string)=>{
  for(const [k,v] of profileCache)if(v.row?.id===profileId)profileCache.delete(k);
 };
@@ -246,15 +263,15 @@ const getCachedProfile=async(tokenHash:string)=>{
  const now=Date.now();
  const hit=profileCache.get(tokenHash);
  if(hit&&hit.expiresAt>now)return hit;
- const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.excluded_genres,p.excluded_themes,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,ua.id AS account_id,ua.email AS account_email,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,ua.language AS account_language,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
+ const sessionRes=await db.query('SELECT p.id,p.display_name,p.mode,p.genres,p.themes,p.demographics,p.artstyles,p.length_preference,p.past_genres,p.explore_genres,p.excluded_genres,p.excluded_themes,p.nsfw_enabled,p.onboarding_completed,p.tutorial_completed,p.last_seen_changelog_version,ua.id AS account_id,ua.email AS account_email,ua.auth_provider AS account_auth_provider,ua.avatar_url AS account_avatar,ua.bio AS account_bio,ua.banner_color AS account_banner_color,ua.theme AS account_theme,ua.language AS account_language,(ua.password_hash IS NOT NULL) AS account_has_password FROM user_sessions s JOIN profiles p ON p.id=s.profile_id JOIN user_accounts ua ON ua.id=s.account_id WHERE s.token_hash=$1',[tokenHash]);
  let row:any=null;
- let account:{id:string;email:string;avatarUrl:string;bio:string;bannerColor:string;theme:string;language:string;hasPassword:boolean}|null=null;
+ let account:{id:string;email:string;authProvider:'local'|'google';avatarUrl:string;bio:string;bannerColor:string;theme:string;language:string;hasPassword:boolean}|null=null;
  if(sessionRes.rowCount){
   const r=sessionRes.rows[0];
   row=r;
-  account={id:r.account_id,email:r.account_email,avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',theme:r.account_theme||'dark',language:r.account_language||'default',hasPassword:Boolean(r.account_has_password)};
+  account={id:r.account_id,email:r.account_email,authProvider:r.account_auth_provider==='google'?'google':'local',avatarUrl:r.account_avatar||'',bio:r.account_bio||'',bannerColor:r.account_banner_color||'#d94c3a',theme:r.account_theme||'dark',language:r.account_language||'default',hasPassword:Boolean(r.account_has_password)};
  }else{
-  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,excluded_genres,excluded_themes,nsfw_enabled,onboarding_completed,tutorial_completed FROM profiles WHERE token_hash=$1',[tokenHash]);
+  const result=await db.query('SELECT id,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,excluded_genres,excluded_themes,nsfw_enabled,onboarding_completed,tutorial_completed,last_seen_changelog_version FROM profiles WHERE token_hash=$1',[tokenHash]);
   if(!result.rowCount)return null;
   row=result.rows[0];
  }
@@ -264,7 +281,7 @@ const getCachedProfile=async(tokenHash:string)=>{
  return entry;
 };
 app.addHook('onRequest', async(req,reply)=>{
- if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||req.url.startsWith('/api/public/v1/')||/^\/api\/anime\/\d+\/(?:media|characters)(?:\?.*)?$/.test(req.url)||/^\/api\/musubi\/yomi\/\d+\/characters(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google'||req.url==='/api/auth/logout')return;
+ if(!req.url.startsWith('/api/')||req.url==='/api/health'||req.url==='/api/options'||req.url.startsWith('/api/onboarding/anime')||req.url.startsWith('/api/public/v1/')||/^\/api\/anime\/\d+\/(?:media|characters)(?:\?.*)?$/.test(req.url)||/^\/api\/musubi\/yomi\/\d+\/characters(?:\?.*)?$/.test(req.url)||(req.url==='/api/profile'&&req.method==='POST')||req.url==='/api/auth/config'||req.url==='/api/auth/captcha'||req.url==='/api/auth/register'||req.url==='/api/auth/login'||req.url==='/api/auth/google'||req.url==='/api/auth/verify-otp'||req.url==='/api/auth/resend-otp'||req.url==='/api/auth/logout')return;
  const token=extractRequestToken(req);if(!token){reply.code(401).send({error:'Vui lòng đăng nhập để tiếp tục'});return}
  const tokenHash=hash(token);
  const cached=await getCachedProfile(tokenHash);if(!cached){reply.code(401).send({error:'Phiên đăng nhập không hợp lệ hoặc đã hết hạn'});return}
@@ -301,17 +318,82 @@ const createAccountSession=async(accountId:string,profileId:string)=>{
  await db.query('INSERT INTO user_sessions(token_hash,account_id,profile_id) VALUES ($1,$2,$3)',[hash(sessionToken),accountId,profileId]);
  return sessionToken;
 };
+const createAndSendOtpChallenge=async(input:{
+ email:string;
+ authProvider:'local'|'google';
+ purpose:'login'|'register'|'google';
+ payload:Record<string,unknown>;
+})=>{
+ await db.query('DELETE FROM auth_email_otps WHERE expires_at < now()').catch(()=>{});
+ const challengeId=randomUUID();
+ const code=generateSixDigitOtp();
+ const codeHash=hashOtpCode(challengeId,code);
+ await db.query(
+  "INSERT INTO auth_email_otps(challenge_id,email,auth_provider,purpose,code_hash,payload,expires_at) VALUES ($1,$2,$3,$4,$5,$6::jsonb,now() + interval '10 minutes')",
+  [challengeId,input.email,input.authProvider,input.purpose,codeHash,JSON.stringify(input.payload)]
+ );
+ const delivery=await deliverOtpEmail({toEmail:input.email,code,provider:input.authProvider,purpose:input.purpose});
+ return {
+  requiresVerification:true as const,
+  challengeId,
+  email:input.email,
+  authProvider:input.authProvider,
+  purpose:input.purpose,
+  expiresInSec:600,
+  deliveryChannel:delivery.channel,
+  delivered:delivery.delivered,
+  ...(delivery.error?{deliveryError:delivery.error}:{}),
+  ...(delivery.previewCode?{previewCode:delivery.previewCode}:{}),
+ };
+};
+const captchaBodyFields={
+ recaptchaToken:z.string().max(4096).optional(),
+ captchaChallengeToken:z.string().max(512).optional(),
+ captchaAnswer:z.string().max(32).optional(),
+};
 app.get('/api/auth/config',async()=>{
  const googleClientId=process.env.GOOGLE_CLIENT_ID?.trim()||null;
- return {googleEnabled:Boolean(googleClientId),googleClientId};
+ const sec=getAuthSecurityConfig();
+ return {
+  googleEnabled:Boolean(googleClientId),
+  googleClientId,
+  recaptchaMode:sec.recaptchaMode,
+  recaptchaSiteKey:sec.recaptchaSiteKey,
+  emailDeliveryConfigured:sec.emailDeliveryConfigured,
+  emailProviderName:sec.emailProviderName,
+ };
 });
+app.get('/api/auth/captcha',async()=>createBuiltinCaptchaChallenge());
 app.post('/api/auth/register',async(req,reply)=>{
  try{
-  const body=z.object({email:z.string().trim().email().max(160),password:z.string().min(6).max(120),displayName:z.string().trim().min(1).max(60).optional()}).parse(req.body||{});
+  const body=z.object({
+   email:z.string().trim().email().max(160),
+   password:z.string().min(6).max(120),
+   displayName:z.string().trim().min(1).max(60).optional(),
+   ...captchaBodyFields,
+  }).parse(req.body||{});
+  const cap=await verifyRecaptchaSubmission({
+   recaptchaToken:body.recaptchaToken,
+   captchaChallengeToken:body.captchaChallengeToken,
+   captchaAnswer:body.captchaAnswer,
+   remoteIp:req.ip,
+  });
+  if(!cap.ok)return reply.code(400).send({error:cap.error});
   const email=body.email.toLowerCase();
-  const exists=await db.query('SELECT id FROM user_accounts WHERE email=$1',[email]);
-  if(exists.rowCount)return reply.code(409).send({error:'Email này đã được đăng ký. Vui lòng đăng nhập.'});
-  let profileId=await resolveAnonProfileForLink(req);
+  const exists=await db.query("SELECT id FROM user_accounts WHERE email=$1 AND auth_provider='local'",[email]);
+  if(exists.rowCount)return reply.code(409).send({error:'Email này đã được đăng ký tài khoản Web. Vui lòng đăng nhập.'});
+  const anonProfileId=await resolveAnonProfileForLink(req);
+  const pwHash=hashPassword(body.password);
+  if(isGmailAddress(email)){
+   const challenge=await createAndSendOtpChallenge({
+    email,
+    authProvider:'local',
+    purpose:'register',
+    payload:{passwordHash:pwHash,displayName:body.displayName||'Anime Explorer',anonProfileId},
+   });
+   return reply.code(202).send(challenge);
+  }
+  let profileId=anonProfileId;
   if(!profileId){
    profileId=randomUUID();
    const placeholderToken=randomBytes(32).toString('hex');
@@ -321,24 +403,43 @@ app.post('/api/auth/register',async(req,reply)=>{
    invalidateProfileCacheById(profileId);
   }
   const accountId=randomUUID();
-  await db.query('INSERT INTO user_accounts(id,email,password_hash,profile_id) VALUES ($1,$2,$3,$4)',[accountId,email,hashPassword(body.password),profileId]);
+  await db.query("INSERT INTO user_accounts(id,email,auth_provider,password_hash,profile_id) VALUES ($1,$2,'local',$3,$4)",[accountId,email,pwHash,profileId]);
   const token=await createAccountSession(accountId,profileId);
   setSessionCookie(req,reply,token);
-  return reply.code(201).send({account:{id:accountId,email,avatarUrl:'',bio:'',bannerColor:'#d94c3a',theme:'dark',language:'default',hasPassword:true},profileId});
+  return reply.code(201).send({account:{id:accountId,email,authProvider:'local',avatarUrl:'',bio:'',bannerColor:'#d94c3a',theme:'dark',language:'default',hasPassword:true},profileId});
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/login',async(req,reply)=>{
  try{
-  const body=z.object({email:z.string().trim().email().max(160),password:z.string().min(1).max(120)}).parse(req.body||{});
+  const body=z.object({
+   email:z.string().trim().email().max(160),
+   password:z.string().min(1).max(120),
+   ...captchaBodyFields,
+  }).parse(req.body||{});
+  const cap=await verifyRecaptchaSubmission({
+   recaptchaToken:body.recaptchaToken,
+   captchaChallengeToken:body.captchaChallengeToken,
+   captchaAnswer:body.captchaAnswer,
+   remoteIp:req.ip,
+  });
+  if(!cap.ok)return reply.code(400).send({error:cap.error});
   const email=body.email.toLowerCase();
-  const res=await db.query('SELECT id,email,password_hash,avatar_url,bio,banner_color,theme,language,profile_id FROM user_accounts WHERE email=$1',[email]);
-  if(!res.rowCount)return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
+  const res=await db.query("SELECT id,email,auth_provider,password_hash,avatar_url,bio,banner_color,theme,language,profile_id FROM user_accounts WHERE email=$1 AND auth_provider='local'",[email]);
+  if(!res.rowCount)return reply.code(401).send({error:'Email hoặc mật khẩu tài khoản Web không đúng. (Lưu ý: Tài khoản Google tách biệt với tài khoản Web)'});
   const acc=res.rows[0];
-  if(!acc.password_hash)return reply.code(400).send({error:'Tài khoản này đăng ký bằng Google. Vui lòng chọn Đăng nhập với Google.'});
-  if(!verifyPassword(body.password,acc.password_hash))return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
+  if(!acc.password_hash||!verifyPassword(body.password,acc.password_hash))return reply.code(401).send({error:'Email hoặc mật khẩu không đúng.'});
+  if(isGmailAddress(email)){
+   const challenge=await createAndSendOtpChallenge({
+    email,
+    authProvider:'local',
+    purpose:'login',
+    payload:{accountId:acc.id,profileId:acc.profile_id},
+   });
+   return reply.code(202).send(challenge);
+  }
   const token=await createAccountSession(acc.id,acc.profile_id);
   setSessionCookie(req,reply,token);
-  return {account:{id:acc.id,email:acc.email,avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',language:acc.language||'default',hasPassword:true},profileId:acc.profile_id};
+  return {account:{id:acc.id,email:acc.email,authProvider:'local',avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',language:acc.language||'default',hasPassword:true},profileId:acc.profile_id};
  }catch(e){if(!err(reply,e))throw e}
 });
 // Cryptographic Google ID Token verification against Google's official JWKS (RS256)
@@ -402,7 +503,17 @@ const isSafeAvatarValue=(v:string)=>{
 };
 app.post('/api/auth/google',async(req,reply)=>{
  try{
-  const body=z.object({credential:z.string().min(20).max(4096)}).parse(req.body||{});
+  const body=z.object({
+   credential:z.string().min(20).max(4096),
+   ...captchaBodyFields,
+  }).parse(req.body||{});
+  const cap=await verifyRecaptchaSubmission({
+   recaptchaToken:body.recaptchaToken,
+   captchaChallengeToken:body.captchaChallengeToken,
+   captchaAnswer:body.captchaAnswer,
+   remoteIp:req.ip,
+  });
+  if(!cap.ok)return reply.code(400).send({error:cap.error});
   const clientId=process.env.GOOGLE_CLIENT_ID?.trim();
   if(!clientId)return reply.code(503).send({error:'Google Sign-In chưa được cấu hình trên server (thiếu GOOGLE_CLIENT_ID).'});
   const payload=await verifyGoogleIdToken(body.credential,clientId);
@@ -412,14 +523,89 @@ app.post('/api/auth/google',async(req,reply)=>{
   const email=payload.email.toLowerCase();
   const rawPic=String(payload.picture||'');
   const avatarUrl=isSafeAvatarValue(rawPic)?rawPic:'';
-  const existing=await db.query('SELECT id,email,google_sub,avatar_url,bio,banner_color,theme,language,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE google_sub=$1 OR email=$2 LIMIT 1',[payload.sub,email]);
+  const anonProfileId=await resolveAnonProfileForLink(req);
+  const challenge=await createAndSendOtpChallenge({
+   email,
+   authProvider:'google',
+   purpose:'google',
+   payload:{
+    googleSub:payload.sub,
+    displayName:String(payload.name||'Anime Explorer').slice(0,60),
+    avatarUrl,
+    anonProfileId,
+   },
+  });
+  return reply.code(202).send(challenge);
+ }catch(e){if(!err(reply,e))throw e}
+});
+app.post('/api/auth/verify-otp',async(req,reply)=>{
+ try{
+  const body=z.object({
+   challengeId:z.string().uuid(),
+   code:z.string().trim().regex(/^\d{6}$/,'Mã xác minh phải gồm đúng 6 chữ số.'),
+  }).parse(req.body||{});
+  const res=await db.query('SELECT challenge_id,email,auth_provider,purpose,code_hash,payload,attempts,expires_at FROM auth_email_otps WHERE challenge_id=$1',[body.challengeId]);
+  if(!res.rowCount)return reply.code(400).send({error:'Phiên xác minh không tồn tại hoặc đã hết hạn. Vui lòng đăng nhập lại.'});
+  const row=res.rows[0];
+  if(new Date(row.expires_at).getTime()<Date.now()){
+   await db.query('DELETE FROM auth_email_otps WHERE challenge_id=$1',[body.challengeId]);
+   return reply.code(400).send({error:'Mã xác minh 6 chữ số đã hết hạn. Vui lòng gửi lại mã mới.'});
+  }
+  if(Number(row.attempts)>=5){
+   await db.query('DELETE FROM auth_email_otps WHERE challenge_id=$1',[body.challengeId]);
+   return reply.code(429).send({error:'Bạn đã nhập sai quá 5 lần. Vui lòng đăng nhập lại để nhận mã mới.'});
+  }
+  if(!verifyOtpCodeHash(body.challengeId,body.code,String(row.code_hash))){
+   await db.query('UPDATE auth_email_otps SET attempts=attempts+1 WHERE challenge_id=$1',[body.challengeId]);
+   const left=Math.max(0,4-Number(row.attempts));
+   return reply.code(401).send({error:`Mã xác minh không chính xác. Còn ${left} lần thử.`});
+  }
+  await db.query('DELETE FROM auth_email_otps WHERE challenge_id=$1',[body.challengeId]);
+  const email=String(row.email).toLowerCase();
+  const pld=(row.payload&&typeof row.payload==='object'?row.payload:{}) as Record<string,any>;
+
+  if(row.purpose==='login'){
+   const accRes=await db.query("SELECT id,email,auth_provider,avatar_url,bio,banner_color,theme,language,(password_hash IS NOT NULL) AS has_password,profile_id FROM user_accounts WHERE id=$1 AND auth_provider='local'",[pld.accountId]);
+   if(!accRes.rowCount)return reply.code(404).send({error:'Không tìm thấy tài khoản Web.'});
+   const acc=accRes.rows[0];
+   const token=await createAccountSession(acc.id,acc.profile_id);
+   setSessionCookie(req,reply,token);
+   return {account:{id:acc.id,email:acc.email,authProvider:'local',avatarUrl:acc.avatar_url||'',bio:acc.bio||'',bannerColor:acc.banner_color||'#d94c3a',theme:acc.theme||'dark',language:acc.language||'default',hasPassword:Boolean(acc.has_password)},profileId:acc.profile_id};
+  }
+
+  if(row.purpose==='register'){
+   const exists=await db.query("SELECT id FROM user_accounts WHERE email=$1 AND auth_provider='local'",[email]);
+   if(exists.rowCount)return reply.code(409).send({error:'Email này đã được đăng ký tài khoản Web. Vui lòng đăng nhập.'});
+   let profileId=pld.anonProfileId?String(pld.anonProfileId):'';
+   if(profileId){
+    const check=await db.query('SELECT p.id FROM profiles p LEFT JOIN user_accounts ua ON ua.profile_id=p.id WHERE p.id=$1 AND ua.id IS NULL',[profileId]);
+    if(!check.rowCount)profileId='';
+   }
+   if(!profileId){
+    profileId=randomUUID();
+    const placeholderToken=randomBytes(32).toString('hex');
+    await db.query('INSERT INTO profiles (id,token_hash,display_name) VALUES ($1,$2,$3)',[profileId,hash(placeholderToken),String(pld.displayName||'Anime Explorer').slice(0,60)]);
+   }else if(pld.displayName){
+    await db.query('UPDATE profiles SET display_name=$1,updated_at=now() WHERE id=$2',[String(pld.displayName).slice(0,60),profileId]);
+    invalidateProfileCacheById(profileId);
+   }
+   const accountId=randomUUID();
+   await db.query("INSERT INTO user_accounts(id,email,auth_provider,password_hash,profile_id) VALUES ($1,$2,'local',$3,$4)",[accountId,email,String(pld.passwordHash||''),profileId]);
+   const token=await createAccountSession(accountId,profileId);
+   setSessionCookie(req,reply,token);
+   return reply.code(201).send({account:{id:accountId,email,authProvider:'local',avatarUrl:'',bio:'',bannerColor:'#d94c3a',theme:'dark',language:'default',hasPassword:true},profileId});
+  }
+
+  // Google account strictly isolated under auth_provider = 'google' (even if same email exists as 'local')
+  const googleSub=String(pld.googleSub||'');
+  const avatarUrl=String(pld.avatarUrl||'');
+  const existing=await db.query("SELECT id,email,google_sub,avatar_url,bio,banner_color,theme,language,profile_id FROM user_accounts WHERE auth_provider='google' AND (google_sub=$1 OR email=$2) LIMIT 1",[googleSub,email]);
   let accountId:string;
   let profileId:string;
   let bio='';
   let bannerColor='#d94c3a';
   let theme='dark';
   let language='default';
-  let hasPassword=false;
   let finalAvatar=avatarUrl;
   if(existing.rowCount){
    const acc=existing.rows[0];
@@ -429,24 +615,56 @@ app.post('/api/auth/google',async(req,reply)=>{
    bannerColor=acc.banner_color||'#d94c3a';
    theme=acc.theme||'dark';
    language=acc.language||'default';
-   hasPassword=Boolean(acc.has_password);
    finalAvatar=acc.avatar_url||avatarUrl;
    if(!acc.google_sub||(!acc.avatar_url&&avatarUrl)){
-    await db.query('UPDATE user_accounts SET google_sub=$1,avatar_url=$2 WHERE id=$3',[payload.sub,finalAvatar,accountId]);
+    await db.query('UPDATE user_accounts SET google_sub=$1,avatar_url=$2 WHERE id=$3',[googleSub,finalAvatar,accountId]);
    }
   }else{
-   profileId=(await resolveAnonProfileForLink(req))??'';
+   profileId=pld.anonProfileId?String(pld.anonProfileId):'';
+   if(profileId){
+    const check=await db.query('SELECT p.id FROM profiles p LEFT JOIN user_accounts ua ON ua.profile_id=p.id WHERE p.id=$1 AND ua.id IS NULL',[profileId]);
+    if(!check.rowCount)profileId='';
+   }
    if(!profileId){
     profileId=randomUUID();
     const placeholderToken=randomBytes(32).toString('hex');
-    await db.query('INSERT INTO profiles (id,token_hash,display_name) VALUES ($1,$2,$3)',[profileId,hash(placeholderToken),String(payload.name||'Anime Explorer').slice(0,60)]);
+    await db.query('INSERT INTO profiles (id,token_hash,display_name) VALUES ($1,$2,$3)',[profileId,hash(placeholderToken),String(pld.displayName||'Anime Explorer').slice(0,60)]);
    }
    accountId=randomUUID();
-   await db.query('INSERT INTO user_accounts(id,email,google_sub,avatar_url,profile_id) VALUES ($1,$2,$3,$4,$5)',[accountId,email,payload.sub,avatarUrl,profileId]);
+   await db.query("INSERT INTO user_accounts(id,email,auth_provider,google_sub,avatar_url,profile_id) VALUES ($1,$2,'google',$3,$4,$5)",[accountId,email,googleSub,avatarUrl,profileId]);
   }
   const token=await createAccountSession(accountId,profileId);
   setSessionCookie(req,reply,token);
-  return {account:{id:accountId,email,avatarUrl:finalAvatar,bio,bannerColor,theme,language,hasPassword},profileId};
+  return {account:{id:accountId,email,authProvider:'google',avatarUrl:finalAvatar,bio,bannerColor,theme,language,hasPassword:false},profileId};
+ }catch(e){if(!err(reply,e))throw e}
+});
+app.post('/api/auth/resend-otp',async(req,reply)=>{
+ try{
+  const body=z.object({challengeId:z.string().uuid()}).parse(req.body||{});
+  const res=await db.query('SELECT challenge_id,email,auth_provider,purpose,created_at FROM auth_email_otps WHERE challenge_id=$1',[body.challengeId]);
+  if(!res.rowCount)return reply.code(404).send({error:'Phiên xác minh không tồn tại hoặc đã hết hạn. Vui lòng đăng nhập lại.'});
+  const row=res.rows[0];
+  const ageMs=Date.now()-new Date(row.created_at).getTime();
+  if(ageMs<20_000){
+   return reply.code(429).send({error:`Vui lòng chờ ${Math.ceil((20_000-ageMs)/1000)} giây trước khi gửi lại mã.`});
+  }
+  const code=generateSixDigitOtp();
+  const codeHash=hashOtpCode(body.challengeId,code);
+  await db.query("UPDATE auth_email_otps SET code_hash=$1,attempts=0,expires_at=now()+interval '10 minutes',created_at=now() WHERE challenge_id=$2",[codeHash,body.challengeId]);
+  const delivery=await deliverOtpEmail({
+   toEmail:String(row.email),
+   code,
+   provider:row.auth_provider==='google'?'google':'local',
+   purpose:row.purpose as 'login'|'register'|'google',
+  });
+  return {
+   ok:true,
+   expiresInSec:600,
+   deliveryChannel:delivery.channel,
+   delivered:delivery.delivered,
+   ...(delivery.error?{deliveryError:delivery.error}:{}),
+   ...(delivery.previewCode?{previewCode:delivery.previewCode}:{}),
+  };
  }catch(e){if(!err(reply,e))throw e}
 });
 app.post('/api/auth/logout',async(req,reply)=>{
@@ -502,7 +720,7 @@ app.put('/api/account',async(req,reply)=>{
    await db.query('UPDATE user_accounts SET bio=$1,avatar_url=$2,banner_color=$3,theme=$4,language=$5 WHERE id=$6',[nextBio,nextAvatar,nextBanner,nextTheme,nextLanguage,acc.id]);
   }
   invalidateProfileCacheById(p.id);
-  return {account:{id:acc.id,email:acc.email,avatarUrl:nextAvatar,bio:nextBio,bannerColor:nextBanner,theme:nextTheme,language:nextLanguage,hasPassword:nextHasPassword},displayName:body.displayName||p.displayName};
+  return {account:{id:acc.id,email:acc.email,authProvider:acc.authProvider||'local',avatarUrl:nextAvatar,bio:nextBio,bannerColor:nextBanner,theme:nextTheme,language:nextLanguage,hasPassword:nextHasPassword},displayName:body.displayName||p.displayName};
  }catch(e){if(!err(reply,e))throw e}
 });
 
@@ -516,6 +734,54 @@ app.post('/api/account/tutorial',async(req,reply)=>{
  }catch(e){if(!err(reply,e))throw e}
 });
 
+app.post('/api/account/changelog-seen',async(req,reply)=>{
+ try{
+  const body=z.object({version:z.string().trim().min(1).max(32)}).parse(req.body||{});
+  const p=getProfile(req);
+  await db.query('UPDATE profiles SET last_seen_changelog_version=$1,updated_at=now() WHERE id=$2',[body.version,p.id]);
+  invalidateProfileCacheById(p.id);
+  return {ok:true,lastSeenChangelogVersion:body.version};
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+// Irreversible New Profile reset: replaces current profile with a clean slate and returns user to onboarding
+app.post('/api/profile/new',async(req,reply)=>{
+ try{
+  const body=z.object({displayName:z.string().trim().min(1).max(60).optional()}).parse(req.body||{});
+  const oldProfile=getProfile(req);
+  const acc=(req as any).account;
+  const raw=(req as any).profile;
+  const keepChangelogVer=String(raw?.last_seen_changelog_version||'');
+  const nextName=body.displayName||oldProfile.displayName||'Anime Explorer';
+  const newProfileId=randomUUID();
+  const freshToken=randomBytes(32).toString('hex');
+  const client=await db.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query(
+    'INSERT INTO profiles (id,token_hash,display_name,mode,onboarding_completed,tutorial_completed,last_seen_changelog_version) VALUES ($1,$2,$3,$4,false,true,$5)',
+    [newProfileId,hash(freshToken),nextName,'content',keepChangelogVer]
+   );
+   if(acc){
+    await client.query('UPDATE user_accounts SET profile_id=$1 WHERE id=$2',[newProfileId,acc.id]);
+    await client.query('UPDATE user_sessions SET profile_id=$1 WHERE account_id=$2',[newProfileId,acc.id]);
+    await client.query('DELETE FROM profiles WHERE id=$1',[oldProfile.id]);
+   }else{
+    await client.query('DELETE FROM profiles WHERE id=$1',[oldProfile.id]);
+    setSessionCookie(req,reply,freshToken);
+   }
+   await client.query('COMMIT');
+  }catch(e){
+   await client.query('ROLLBACK');
+   throw e;
+  }finally{
+   client.release();
+  }
+  invalidateProfileCacheById(oldProfile.id);
+  return reply.code(201).send({ok:true,profileId:newProfileId});
+ }catch(e){if(!err(reply,e))throw e}
+});
+
 app.post('/api/profile',async(req,reply)=>{try{const body=profileBody.parse(req.body||{});const nsfw=Boolean(body.nsfwEnabled);const safeGenres=filterNsfwTags(body.genres,nsfw);const safeThemes=filterNsfwThemes(body.themes,nsfw);const safePast=filterNsfwTags(body.pastGenres,nsfw);const safeExplore=filterNsfwTags(body.exploreGenres,nsfw);const safeArtstyles=[...new Set(body.artstyles.filter(isVisualStyleTag))];const id=randomUUID();const token=randomBytes(32).toString('hex');const client=await db.connect();try{await client.query('BEGIN');await client.query('INSERT INTO profiles (id,token_hash,display_name,mode,genres,themes,demographics,artstyles,length_preference,past_genres,explore_genres,nsfw_enabled,onboarding_completed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,true)',[id,hash(token),body.displayName,body.mode,safeGenres,safeThemes,body.demographics,safeArtstyles,body.lengthPreference,safePast,safeExplore,nsfw]);if(body.mode==='lapsed')for(const animeId of [...new Set(body.watchedAnimeIds??[])])if(engine.byId.has(animeId))await client.query('INSERT INTO interactions(profile_id,anime_id,action,source) VALUES ($1,$2,$3,$4)',[id,animeId,'watched','onboarding']);await client.query('DELETE FROM musubi_yomi_cache');await client.query('COMMIT')}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}setSessionCookie(req,reply,token);reply.code(201).send({token,profile:{id,...body,genres:safeGenres,themes:safeThemes,pastGenres:safePast,exploreGenres:safeExplore,artstyles:safeArtstyles,nsfwEnabled:nsfw}})}catch(e){if(!err(reply,e))throw e}});
 app.get('/api/profile',async(req)=>{
  const p=getProfile(req);
@@ -523,7 +789,8 @@ app.get('/api/profile',async(req)=>{
  const raw=(req as any).profile;
  const onboardingCompleted=Boolean(raw?.onboarding_completed)||h.length>0||(p.genres?.length??0)>0;
  const tutorialCompleted=Boolean(raw?.tutorial_completed);
- return {profile:p,account:(req as any).account??null,history:h,onboardingCompleted,tutorialCompleted};
+ const lastSeenChangelogVersion=String(raw?.last_seen_changelog_version||'');
+ return {profile:p,account:(req as any).account??null,history:h,onboardingCompleted,tutorialCompleted,lastSeenChangelogVersion};
 });
 app.put('/api/profile',async(req,reply)=>{
  try{
@@ -958,6 +1225,158 @@ app.get('/api/library/unified',async(req)=>{
   oto:{liked:[...byDom.oto.values()].filter(r=>r.action!=='pass').map(mapOto),pass:[...byDom.oto.values()].filter(r=>r.action==='pass').map(mapOto)},
   folders
  };
+});
+
+// Unified Library item detail lookup for Manga/LN (yomi), Music (oto), and Places (tabi)
+app.get('/api/library/item/:domain/:id',async(req,reply)=>{
+ const domain=String((req.params as any)?.domain||'').trim();
+ const itemId=String((req.params as any)?.id||'').trim();
+ if(!itemId||itemId.length>140)return reply.code(400).send({error:'Invalid item id'});
+ const p=getProfile(req);
+
+ if(domain==='yomi'){
+  const numId=Number(itemId);
+  if(!Number.isInteger(numId)||numId<=0)return reply.code(400).send({error:'Invalid Yomi ID'});
+  const cacheKey=`yomi_item_detail_${numId}`;
+  const cached=await db.query("SELECT payload FROM musubi_yomi_cache WHERE cache_key=$1 AND fetched_at > now() - interval '7 days'",[cacheKey]);
+  if(cached.rowCount&&cached.rows[0]?.payload)return {domain:'yomi',item:cached.rows[0].payload};
+  // Try AniList live fetch for rich metadata
+  let item:Record<string,unknown>|null=null;
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),6500);
+  try{
+   const query=`query($id:Int){Media(id:$id,type:MANGA){id idMal format status chapters volumes averageScore startDate{year} title{romaji english native} description(asHtml:false) genres tags{name rank isMediaSpoiler} coverImage{extraLarge large} bannerImage siteUrl}}`;
+   const res=await fetch('https://graphql.anilist.co',{
+    method:'POST',
+    headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({query,variables:{id:numId}}),
+    signal:ctrl.signal,
+   });
+   if(res.ok){
+    const json=await res.json() as any;
+    const m=json?.data?.Media;
+    if(m){
+     const cleanDesc=String(m.description||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+     item={
+      id:Number(m.id),
+      idMal:m.idMal??null,
+      title:String(m.title?.english||m.title?.romaji||'Unknown'),
+      titleNative:String(m.title?.native||''),
+      format:String(m.format||'MANGA'),
+      status:String(m.status||''),
+      chapters:m.chapters??null,
+      volumes:m.volumes??null,
+      year:m.startDate?.year??null,
+      score:m.averageScore?Number((m.averageScore/10).toFixed(2)):null,
+      genres:Array.isArray(m.genres)?m.genres:[],
+      themes:Array.isArray(m.tags)?m.tags.filter((t:any)=>!t.isMediaSpoiler).slice(0,10).map((t:any)=>String(t.name)):[],
+      synopsis:cleanDesc,
+      imageUrl:String(m.coverImage?.extraLarge||m.coverImage?.large||''),
+      bannerUrl:String(m.bannerImage||''),
+      siteUrl:String(m.siteUrl||`https://anilist.co/manga/${numId}`),
+     };
+     await db.query('INSERT INTO musubi_yomi_cache(cache_key,payload,fetched_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT(cache_key) DO UPDATE SET payload=excluded.payload,fetched_at=now()',[cacheKey,JSON.stringify(item)]).catch(()=>{});
+    }
+   }
+  }catch{}finally{clearTimeout(timer);}
+  if(!item){
+   const fb=await db.query('SELECT yomi_id,format,title,genres,themes,image_url FROM musubi_yomi_feedback WHERE profile_id=$1 AND yomi_id=$2 ORDER BY id DESC LIMIT 1',[p.id,numId]);
+   if(!fb.rowCount)return reply.code(404).send({error:'Không tìm thấy thông tin Manga / Light Novel này.'});
+   const r=fb.rows[0];
+   item={
+    id:numId,
+    title:String(r.title||`#${numId}`),
+    titleNative:'',
+    format:String(r.format||'MANGA'),
+    status:'',
+    chapters:null,
+    volumes:null,
+    year:null,
+    score:null,
+    genres:Array.isArray(r.genres)?r.genres:[],
+    themes:Array.isArray(r.themes)?r.themes:[],
+    synopsis:'',
+    imageUrl:String(r.image_url||''),
+    bannerUrl:'',
+    siteUrl:`https://anilist.co/manga/${numId}`,
+   };
+  }
+  return {domain:'yomi',item};
+ }
+
+ if(domain==='oto'){
+  const track=await findOtoTrackById(db,itemId);
+  if(track)return {domain:'oto',item:track};
+  const fb=await db.query("SELECT item_id,title,tags,meta FROM musubi_domain_feedback WHERE profile_id=$1 AND domain='oto' AND item_id=$2 ORDER BY id DESC LIMIT 1",[p.id,itemId]);
+  if(!fb.rowCount)return reply.code(404).send({error:'Không tìm thấy thông tin bài nhạc này.'});
+  const r=fb.rows[0],m=r.meta||{};
+  return {
+   domain:'oto',
+   item:{
+    id:itemId,
+    title:String(r.title||itemId),
+    artist:String(m.artist||'Japanese Artist'),
+    album:String(m.album||''),
+    year:Number(m.year||2020),
+    musicGenres:Array.isArray(r.tags)?r.tags:[],
+    moods:Array.isArray(m.moods)?m.moods:[],
+    era:String(m.era||''),
+    bpmFeel:String(m.bpmFeel||(m.bpm?`${m.bpm} BPM`:'')),
+    bpm:Number(m.bpm||112),
+    camelotKey:String(m.camelotKey||''),
+    energy:Number(m.energy||0.6),
+    visualAffinities:[],
+    animeDNAHints:[],
+    culturalStory:String(m.culturalStory||''),
+    songMeaning:m.songMeaning?String(m.songMeaning):null,
+    isInstrumental:false,
+    previewUrl:m.previewUrl?String(m.previewUrl):null,
+    streamUrl:m.previewUrl&&isAllowedOtoAudioUrl(String(m.previewUrl))?`/api/musubi/oto/stream?url=${encodeURIComponent(String(m.previewUrl))}`:null,
+    artworkUrl:String(m.artworkUrl||m.imageUrl||''),
+    appleMusicUrl:m.appleMusicUrl?String(m.appleMusicUrl):undefined,
+    youtubeMusicUrl:`https://music.youtube.com/search?q=${encodeURIComponent(`${m.artist||''} ${r.title||itemId}`.trim())}`,
+    spotifySearchUrl:`https://open.spotify.com/search/${encodeURIComponent(`${m.artist||''} ${r.title||itemId}`.trim())}`,
+    matchScore:88,
+    matchedSignals:Array.isArray(r.tags)?r.tags.slice(0,3):[],
+    explanation:'Tác phẩm đã lưu trong thư viện OtoMatch của bạn.',
+   },
+  };
+ }
+
+ if(domain==='tabi'){
+  const spot=await findTabiSpotById(itemId);
+  if(spot)return {domain:'tabi',item:spot};
+  const fb=await db.query("SELECT item_id,title,tags,meta FROM musubi_domain_feedback WHERE profile_id=$1 AND domain='tabi' AND item_id=$2 ORDER BY id DESC LIMIT 1",[p.id,itemId]);
+  if(!fb.rowCount)return reply.code(404).send({error:'Không tìm thấy thông tin địa điểm này.'});
+  const r=fb.rows[0],m=r.meta||{};
+  return {
+   domain:'tabi',
+   item:{
+    id:itemId,
+    name:String(r.title||itemId),
+    nameJa:String(m.nameJa||''),
+    prefecture:String(m.prefecture||'Japan'),
+    region:String(m.region||'Japan'),
+    bestSeason:String(m.bestSeason||'All year'),
+    atmosphere:Array.isArray(r.tags)?r.tags:[],
+    culturalTags:[],
+    visualAffinities:[],
+    animeParallels:[],
+    sceneConnection:{animeTitle:'',sceneDescription:'',realLifeNote:''},
+    imageUrl:m.imageUrl?String(m.imageUrl):null,
+    hook:String(m.hook||'Địa điểm hành hương văn hóa Nhật Bản đã lưu trong TabiMatch.'),
+    culturalStory:String(m.culturalStory||''),
+    travelTip:String(m.travelTip||''),
+    mapsUrl:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.title||itemId} Japan`)}`,
+    coordinates:{lat:35.6812,lng:139.7671},
+    matchScore:88,
+    matchedSignals:Array.isArray(r.tags)?r.tags.slice(0,3):[],
+    explanation:'Địa điểm đã lưu trong thư viện TabiMatch của bạn.',
+   },
+  };
+ }
+
+ return reply.code(400).send({error:'Unsupported library domain'});
 });
 
 app.post('/api/library/folders',async(req,reply)=>{

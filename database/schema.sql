@@ -77,6 +77,7 @@ ALTER TABLE anime ADD COLUMN IF NOT EXISTS visual_palette TEXT[] NOT NULL DEFAUL
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS nsfw_enabled BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS tutorial_completed BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS last_seen_changelog_version TEXT NOT NULL DEFAULT '';
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS excluded_genres TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS excluded_themes TEXT[] NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS musubi_yomi_cache (
@@ -210,7 +211,8 @@ CREATE INDEX IF NOT EXISTS oto_tracks_year_idx ON oto_tracks(year DESC);
 
 CREATE TABLE IF NOT EXISTS user_accounts (
  id UUID PRIMARY KEY,
- email TEXT NOT NULL UNIQUE,
+ email TEXT NOT NULL,
+ auth_provider TEXT NOT NULL DEFAULT 'local' CHECK (auth_provider IN ('local','google')),
  password_hash TEXT,
  google_sub TEXT UNIQUE,
  avatar_url TEXT NOT NULL DEFAULT '',
@@ -221,6 +223,21 @@ CREATE TABLE IF NOT EXISTS user_accounts (
  profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE user_accounts DROP CONSTRAINT IF EXISTS user_accounts_email_key;
+CREATE UNIQUE INDEX IF NOT EXISTS user_accounts_email_provider_uniq ON user_accounts(email, auth_provider);
+CREATE TABLE IF NOT EXISTS auth_email_otps (
+ challenge_id UUID PRIMARY KEY,
+ email TEXT NOT NULL,
+ auth_provider TEXT NOT NULL CHECK (auth_provider IN ('local','google')),
+ purpose TEXT NOT NULL CHECK (purpose IN ('login','register','google')),
+ code_hash TEXT NOT NULL,
+ payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+ attempts INTEGER NOT NULL DEFAULT 0,
+ expires_at TIMESTAMPTZ NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auth_email_otps_exp_idx ON auth_email_otps(expires_at);
 CREATE TABLE IF NOT EXISTS user_sessions (
  token_hash TEXT PRIMARY KEY,
  account_id UUID NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,

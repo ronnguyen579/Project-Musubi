@@ -18,9 +18,12 @@ import {
   Tv,
   X,
 } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { tr, useLanguage } from '../lib/i18n';
-import type { Anime } from '@animatch/shared';
+import type { Anime, PlayAction, PlayVnItem } from '@animatch/shared';
+import { PlayVnDetailModal } from './PlayVnDetailModal';
+import { LibraryItemDetailModal } from './LibraryItemDetailModal';
 
 export type LibraryDomain = 'anime' | 'yomi' | 'oto' | 'play' | 'tabi';
 
@@ -126,6 +129,62 @@ export function UnifiedLibraryHub({
   const [pickResult, setPickResult] = useState<PickTonightResult | null>(null);
   const [pickReroll, setPickReroll] = useState(0);
   const [pickBusy, setPickBusy] = useState(false);
+
+  const [inspectedPlayVnId, setInspectedPlayVnId] = useState<string | null>(null);
+  const [inspectedItem, setInspectedItem] = useState<{
+    domain: 'yomi' | 'oto' | 'tabi';
+    id: string;
+    title: string;
+    imageUrl?: string;
+    subtitle?: string;
+  } | null>(null);
+
+  const openItemDetail = (
+    domain: LibraryDomain,
+    item: { id: string; title: string; imageUrl?: string; subtitle?: string }
+  ) => {
+    if (domain === 'anime') {
+      const numId = Number(item.id);
+      if (Number.isInteger(numId) && numId > 0) onInspectAnime(numId);
+      return;
+    }
+    if (domain === 'play') {
+      setInspectedPlayVnId(item.id);
+      return;
+    }
+    setInspectedItem({
+      domain,
+      id: item.id,
+      title: item.title,
+      imageUrl: item.imageUrl,
+      subtitle: item.subtitle,
+    });
+  };
+
+  const handlePlayModalFeedback = async (vn: PlayVnItem, action: PlayAction) => {
+    try {
+      await apiFetch('/api/musubi/play/feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          itemId: vn.id,
+          action,
+          title: vn.title,
+          tags: [...vn.genres, ...vn.themes.slice(0, 3)],
+          meta: { imageUrl: vn.imageUrl, lengthLabel: vn.lengthLabel },
+        }),
+      });
+      await loadUnified();
+      toast.success(
+        action === 'want'
+          ? `Đã thêm "${vn.title}" vào Wishlist`
+          : action === 'played'
+          ? `Đã đánh dấu Đã chơi "${vn.title}"`
+          : `Đã cập nhật "${vn.title}"`
+      );
+    } catch (e) {
+      toast.error(String(e));
+    }
+  };
 
   const loadUnified = useCallback(async () => {
     setLoading(true);
@@ -392,11 +451,20 @@ export function UnifiedLibraryHub({
                   {pickResult.item.subtitle && <div className="muted" style={{ fontSize: 12 }}>{pickResult.item.subtitle}</div>}
                   <p className="tonight-reason">{pickResult.reason}</p>
                 </div>
-                {pickResult.anime && (
-                  <button type="button" className="quiet" onClick={() => onInspectAnime(pickResult.anime!.id)}>
-                    {tr(lang, 'lib.viewDetails')}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() =>
+                    openItemDetail(pickResult.domain, {
+                      id: pickResult.item!.id,
+                      title: pickResult.item!.title,
+                      imageUrl: pickResult.item!.imageUrl,
+                      subtitle: pickResult.item!.subtitle,
+                    })
+                  }
+                >
+                  {tr(lang, 'lib.viewDetails')}
+                </button>
               </div>
             ) : (
               <div className="muted" style={{ fontSize: 13 }}>
@@ -576,7 +644,14 @@ export function UnifiedLibraryHub({
                       <button
                         type="button"
                         className="lib-poster-btn"
-                        onClick={() => activeDomain === 'anime' && onInspectAnime(Number(it.itemId))}
+                        onClick={() =>
+                          openItemDetail(activeDomain, {
+                            id: it.itemId,
+                            title: it.title,
+                            imageUrl: it.imageUrl,
+                            subtitle: it.subtitle,
+                          })
+                        }
                       >
                         <div className={mediaAspectClass}>
                           {it.imageUrl ? (
@@ -786,7 +861,18 @@ export function UnifiedLibraryHub({
                           <div className="lib-poster-grid">
                             {list.map((it) => (
                               <div key={it.id} className="lib-poster-card">
-                                <div className="lib-poster-btn">
+                                <button
+                                  type="button"
+                                  className="lib-poster-btn"
+                                  onClick={() =>
+                                    openItemDetail('yomi', {
+                                      id: it.id,
+                                      title: it.title,
+                                      imageUrl: it.imageUrl,
+                                      subtitle: it.genres.slice(0, 2).join(' · ') || 'YomiMatch',
+                                    })
+                                  }
+                                >
                                   <div className="lib-poster-media">
                                     {it.imageUrl ? (
                                       <img src={it.imageUrl} alt={it.title} loading="lazy" />
@@ -799,7 +885,7 @@ export function UnifiedLibraryHub({
                                     <strong title={it.title}>{it.title}</strong>
                                     <small>{it.genres.slice(0, 2).join(' · ') || 'YomiMatch'}</small>
                                   </div>
-                                </div>
+                                </button>
                                 <div className="lib-poster-tools">
                                   {renderFolderPicker({
                                     itemId: it.id,
@@ -845,7 +931,18 @@ export function UnifiedLibraryHub({
                           <div className="lib-poster-grid">
                             {list.map((it) => (
                               <div key={it.id} className="lib-poster-card">
-                                <div className="lib-poster-btn">
+                                <button
+                                  type="button"
+                                  className="lib-poster-btn"
+                                  onClick={() =>
+                                    openItemDetail(activeDomain, {
+                                      id: it.id,
+                                      title: it.title,
+                                      imageUrl: it.imageUrl,
+                                      subtitle: it.subtitle || it.tags.slice(0, 2).join(' · '),
+                                    })
+                                  }
+                                >
                                   <div className={mediaAspectClass}>
                                     {it.imageUrl ? (
                                       <img src={it.imageUrl} alt={it.title} loading="lazy" />
@@ -857,7 +954,7 @@ export function UnifiedLibraryHub({
                                     <strong title={it.title}>{it.title}</strong>
                                     <small>{it.subtitle || it.tags.slice(0, 2).join(' · ')}</small>
                                   </div>
-                                </div>
+                                </button>
                                 <div className="lib-poster-tools">
                                   {renderFolderPicker({
                                     itemId: it.id,
@@ -879,6 +976,49 @@ export function UnifiedLibraryHub({
           )}
         </div>
       </div>
+
+      <AnimatePresence>
+        {inspectedPlayVnId && (
+          <PlayVnDetailModal
+            key={inspectedPlayVnId}
+            vnId={inspectedPlayVnId}
+            apiFetch={apiFetch}
+            savedAction={
+              (data?.play.saved.find((x) => x.id === inspectedPlayVnId)?.action as PlayAction | undefined) || undefined
+            }
+            isPinnedSeed={false}
+            collections={[]}
+            busy={busy}
+            onClose={() => setInspectedPlayVnId(null)}
+            onFeedback={handlePlayModalFeedback}
+            onToggleSeed={() => {
+              setInspectedPlayVnId(null);
+              onOpenDomainApp('play');
+            }}
+            onSelectCollection={() => {
+              setInspectedPlayVnId(null);
+              onOpenDomainApp('play');
+            }}
+            onOpenRelatedVn={(nextId) => setInspectedPlayVnId(nextId)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {inspectedItem && (
+          <LibraryItemDetailModal
+            key={`${inspectedItem.domain}-${inspectedItem.id}`}
+            domain={inspectedItem.domain}
+            itemId={inspectedItem.id}
+            fallbackTitle={inspectedItem.title}
+            fallbackImage={inspectedItem.imageUrl}
+            fallbackSubtitle={inspectedItem.subtitle}
+            apiFetch={apiFetch}
+            onClose={() => setInspectedItem(null)}
+            onOpenDomainApp={() => onOpenDomainApp(inspectedItem.domain)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -43,7 +43,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Globe,
-  History,
+  AlertTriangle,
+  UserPlus,
 } from 'lucide-react';
 import {
   getAnimeVisualStyles,
@@ -72,7 +73,7 @@ import { TabiMatchView, type TabiSubTab } from './components/MusubiDomains';
 import { AuthModal, type AccountInfo } from './components/AuthModal';
 import { UnifiedLibraryHub, type LibraryDomain } from './components/UnifiedLibraryHub';
 import { TutorialWalkthrough, type TourAppId } from './components/TutorialWalkthrough';
-import { ChangelogPage } from './components/ChangelogModal';
+import { ChangelogModal, LATEST_CHANGELOG_VERSION } from './components/ChangelogModal';
 import { LANGUAGE_OPTIONS, LanguageProvider, tr, type DisplayLanguage } from './lib/i18n';
 import { GlobalApiProgressBar, InlineConceptProgress } from './components/ConceptProgressBar';
 import { trackApiCall } from './lib/apiProgress';
@@ -121,7 +122,7 @@ async function api<T>(path: string, opt: RequestInit = {}): Promise<T> {
 
 type Tab = 'discover' | 'swipe' | 'benchmark';
 type AccountSubTab = 'library' | 'preferences';
-type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account' | 'changelog';
+type AppId = 'animatch' | 'yomi' | 'oto' | 'play' | 'tabi' | 'account';
 type BrandId = AppId | 'musubi';
 type ThemeId = 'dark' | 'light' | 'bauhaus' | 'washi' | 'matcha' | 'brutalism' | 'manga';
 
@@ -179,7 +180,6 @@ const APP_META: Record<BrandId, { mark: string; name: string; subtitle: string; 
   play: { mark: '遊', name: 'PlayMatch', subtitle: 'VISUAL NOVEL CONSOLE', short: 'Chơi' },
   tabi: { mark: '旅', name: 'TabiMatch', subtitle: 'SEICHI JUNREI', short: 'Đi' },
   account: { mark: '◎', name: 'Account Profile', subtitle: 'LIBRARY & PREFERENCES', short: 'Account' },
-  changelog: { mark: '記', name: 'Changelog', subtitle: 'RELEASE NOTES', short: 'Updates' },
 };
 
 function parseHashRoute(): {
@@ -215,8 +215,7 @@ function parseHashRoute(): {
     rawApp === 'oto' ||
     rawApp === 'play' ||
     rawApp === 'tabi' ||
-    rawApp === 'account' ||
-    rawApp === 'changelog'
+    rawApp === 'account'
   ) {
     defaults.app = rawApp;
     if (rawApp === 'animatch' && (rawSub === 'discover' || rawSub === 'swipe' || rawSub === 'benchmark')) {
@@ -983,6 +982,8 @@ function App() {
   const [language, setLanguage] = useState<DisplayLanguage>('default');
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
   const [tutorialCompleted, setTutorialCompleted] = useState(true);
+  const [lastSeenChangelogVersion, setLastSeenChangelogVersion] = useState(LATEST_CHANGELOG_VERSION);
+  const [changelogModalDismissed, setChangelogModalDismissed] = useState(false);
   const [replayTutorial, setReplayTutorial] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
@@ -1045,8 +1046,6 @@ function App() {
       ? tab
       : activeApp === 'account'
       ? accountTab
-      : activeApp === 'changelog'
-      ? 'releases'
       : activeApp === 'yomi'
       ? yomiTab
       : activeApp === 'oto'
@@ -1096,6 +1095,7 @@ function App() {
         history: any[];
         onboardingCompleted?: boolean;
         tutorialCompleted?: boolean;
+        lastSeenChangelogVersion?: string;
       }>('/api/profile');
       const [r, l, v] = await Promise.all([
         api<{ items: Recommendation[]; pivot: { active: boolean; reason: string | null } }>(`/api/recommendations?size=${DECK_SIZE}`),
@@ -1114,6 +1114,8 @@ function App() {
       }
       setOnboardingCompleted(p.onboardingCompleted ?? true);
       setTutorialCompleted(p.tutorialCompleted ?? true);
+      setLastSeenChangelogVersion(String(p.lastSeenChangelogVersion ?? ''));
+      setChangelogModalDismissed(false);
       setHistory(p.history);
       setDeck(r.items);
       setPivot(r.pivot ?? { active: false, reason: null });
@@ -1237,6 +1239,31 @@ function App() {
       await api('/api/account/tutorial', { method: 'POST', body: JSON.stringify({ completed: true }) });
     } catch {}
   };
+
+  const dismissOneTimeChangelog = useCallback(() => {
+    setChangelogModalDismissed(true);
+    setLastSeenChangelogVersion(LATEST_CHANGELOG_VERSION);
+    void api('/api/account/changelog-seen', {
+      method: 'POST',
+      body: JSON.stringify({ version: LATEST_CHANGELOG_VERSION }),
+    }).catch(() => {});
+  }, []);
+
+  const handleNewProfile = useCallback(async () => {
+    setBusy(true);
+    try {
+      await api('/api/profile/new', { method: 'POST', body: JSON.stringify({}) });
+      setOnboardingCompleted(false);
+      setActiveApp('animatch');
+      setTab('discover');
+      await refresh(true);
+      toast.success('Đã tạo hồ sơ mới hoàn toàn! Hãy thiết lập lại Anime DNA của bạn.');
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [refresh]);
 
   const likedCount = useMemo(() => {
     const latest = new Map<number, string>();
@@ -1567,7 +1594,7 @@ function App() {
         ].find((x) => x.id === expanded)
       : null;
 
-  const appSuite: [Exclude<AppId, 'account' | 'changelog'>, React.ReactNode, string][] = [
+  const appSuite: [Exclude<AppId, 'account'>, React.ReactNode, string][] = [
     ['animatch', <Tv size={15} strokeWidth={1.5} />, 'AniMatch'],
     ['yomi', <BookOpen size={15} strokeWidth={1.5} />, 'YomiMatch'],
     ['oto', <Music size={15} strokeWidth={1.5} />, 'OtoMatch'],
@@ -1575,7 +1602,7 @@ function App() {
     ['tabi', <MapPin size={15} strokeWidth={1.5} />, 'TabiMatch'],
   ];
 
-  const handleSwitchApp = (appId: Exclude<AppId, 'account' | 'changelog'>) => {
+  const handleSwitchApp = (appId: Exclude<AppId, 'account'>) => {
     if (appId !== 'animatch' && !hasLikedAnime) {
       toast.info('Hãy bấm Like ít nhất 1 bộ Anime ở Swipe Mode để tạo Anime DNA và mở khóa 4 thế giới Project Musubi!');
       setActiveApp('animatch');
@@ -1586,9 +1613,7 @@ function App() {
   };
 
   const currentSidebarNav: Array<{ key: string; icon: React.ReactNode; label: string; active: boolean; onSelect: () => void }> =
-    activeApp === 'changelog'
-      ? []
-      : activeApp === 'animatch'
+    activeApp === 'animatch'
       ? [
           { key: 'discover', icon: <Compass size={16} strokeWidth={1.5} />, label: tr(language, 'nav.discover'), active: tab === 'discover', onSelect: () => setTab('discover') },
           { key: 'swipe', icon: <Flame size={16} strokeWidth={1.5} />, label: tr(language, 'nav.swipe'), active: tab === 'swipe', onSelect: () => setTab('swipe') },
@@ -1622,14 +1647,20 @@ function App() {
   const handleSelectHome = () => {
     if (activeApp === 'animatch') setTab('discover');
     else if (activeApp === 'account') setAccountTab('library');
-    else if (activeApp === 'changelog') {
-      setActiveApp('animatch');
-      setTab('discover');
-    } else if (activeApp === 'yomi') setYomiTab('swipe');
+    else if (activeApp === 'yomi') setYomiTab('swipe');
     else if (activeApp === 'oto') setOtoTab('orbit');
     else if (activeApp === 'play') setPlayTab('discover');
     else setTabiTab('streetview');
   };
+
+  const showOneTimeChangelog = Boolean(
+    profile &&
+      onboardingCompleted &&
+      tutorialCompleted &&
+      !replayTutorial &&
+      lastSeenChangelogVersion !== LATEST_CHANGELOG_VERSION &&
+      !changelogModalDismissed
+  );
 
   return (
     <LanguageProvider language={language}>
@@ -1733,29 +1764,6 @@ function App() {
             </div>
           </div>
 
-          <div className="sidebar-updates-block">
-            <div className="sidebar-section-label">{tr(language, 'updates.label')}</div>
-            <button
-              type="button"
-              aria-current={activeApp === 'changelog' ? 'page' : undefined}
-              title={tr(language, 'topbar.changelogTitle')}
-              className={'nav-button app-switch-btn ' + (activeApp === 'changelog' ? 'active' : '')}
-              onClick={() => setActiveApp('changelog')}
-            >
-              <div className="nav-content">
-                <History size={15} strokeWidth={1.5} />
-                <span className="nav-label-text">{tr(language, 'nav.changelog')}</span>
-              </div>
-              <em className="sidebar-ver-badge">v1.0</em>
-              {activeApp === 'changelog' && (
-                <motion.div
-                  layoutId="sidebar-app-indicator"
-                  className="nav-indicator nav-indicator-musubi"
-                  transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                />
-              )}
-            </button>
-          </div>
           <div className="sidebar-bottom">
             <div className="sidebar-stats">
               <div>
@@ -1878,8 +1886,6 @@ function App() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               >
-                {activeApp === 'changelog' && <ChangelogPage lang={language} />}
-
                 {activeApp === 'account' && accountTab === 'library' && (
                   <UnifiedLibraryHub
                     apiFetch={api}
@@ -1914,6 +1920,7 @@ function App() {
                       if (nextDisplayName) setProfile((prev) => (prev ? { ...prev, displayName: nextDisplayName } : prev));
                     }}
                     onReplayTutorial={() => setReplayTutorial(true)}
+                    onNewProfile={handleNewProfile}
                     logout={handleLogout}
                     busy={busy}
                   />
@@ -2227,7 +2234,7 @@ function App() {
           {(!tutorialCompleted || replayTutorial) && (
             <TutorialWalkthrough
               key={replayTutorial ? `replay-${activeApp}` : 'onboarding-tour'}
-              activeApp={replayTutorial ? (activeApp === 'changelog' ? 'animatch' : activeApp) : 'animatch'}
+              activeApp={replayTutorial ? activeApp : 'animatch'}
               activeSubTab={activeSubKey}
               hasLikedAnime={hasLikedAnime}
               likedCount={likedCount}
@@ -2237,6 +2244,9 @@ function App() {
               onCloseReplay={() => setReplayTutorial(false)}
             />
           )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {showOneTimeChangelog && <ChangelogModal lang={language} onClose={dismissOneTimeChangelog} />}
         </AnimatePresence>
         {toaster}
       </div>
@@ -2259,6 +2269,7 @@ function ProfileEditor({
   save,
   onAccountUpdated,
   onReplayTutorial,
+  onNewProfile,
   logout,
   busy,
 }: {
@@ -2273,6 +2284,7 @@ function ProfileEditor({
   save: (p: Profile) => void;
   onAccountUpdated: (acc: AccountInfo, displayName?: string) => void;
   onReplayTutorial: () => void;
+  onNewProfile: () => Promise<void>;
   logout: () => void;
   busy: boolean;
 }) {
@@ -2284,6 +2296,8 @@ function ProfileEditor({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [accBusy, setAccBusy] = useState(false);
+  const [newProfileOpen, setNewProfileOpen] = useState(false);
+  const [newProfileConfirmed, setNewProfileConfirmed] = useState(false);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2401,7 +2415,12 @@ function ProfileEditor({
               </div>
             )}
             <div>
-              <strong>{name || 'Anime Explorer'}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong>{name || 'Anime Explorer'}</strong>
+                <span className={'auth-provider-pill ' + (account.authProvider === 'google' ? 'google' : 'web')}>
+                  {account.authProvider === 'google' ? 'GOOGLE ACCOUNT' : 'WEB ACCOUNT'}
+                </span>
+              </div>
               <div className="mono muted" style={{ fontSize: 12 }}>
                 {account.email}
               </div>
@@ -2666,6 +2685,28 @@ function ProfileEditor({
         </div>
       </div>
 
+      <div className="pref-section-card pref-danger-zone">
+        <div className="pref-section-head">
+          <div>
+            <h3>NEW PROFILE · TẠO HỒ SƠ TASTE DNA MỚI</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
+              Xóa trắng toàn bộ lịch sử quẹt, Taste DNA, Watchlist và thư viện 5 phân hệ hiện tại để khởi tạo lại hồ sơ mới từ bước Onboarding.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="quiet danger-quiet"
+            disabled={busy}
+            onClick={() => {
+              setNewProfileConfirmed(false);
+              setNewProfileOpen(true);
+            }}
+          >
+            <UserPlus size={14} strokeWidth={1.6} /> New Profile
+          </button>
+        </div>
+      </div>
+
       <div className="action-row">
         <button
           className="primary"
@@ -2701,6 +2742,72 @@ function ProfileEditor({
           <LogOut size={14} strokeWidth={1.5} /> {tr(language, 'prefs.logout')}
         </button>
       </div>
+
+      <AnimatePresence>
+        {newProfileOpen && (
+          <motion.div
+            className="danger-confirm-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận tạo hồ sơ mới"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !busy && setNewProfileOpen(false)}
+          >
+            <motion.div
+              className="danger-confirm-modal"
+              initial={{ opacity: 0, y: 12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="danger-confirm-head">
+                <span className="danger-confirm-icon">
+                  <AlertTriangle size={20} strokeWidth={1.8} />
+                </span>
+                <div>
+                  <span className="auth-eyebrow">CẢNH BÁO · KHÔNG THỂ HOÀN TÁC</span>
+                  <h2>Tạo Hồ Sơ Mới (New Profile)?</h2>
+                </div>
+              </div>
+              <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
+                Hành động này sẽ <strong>xóa vĩnh viễn</strong> hồ sơ hiện tại và <strong>không thể khôi phục lại</strong>:
+              </p>
+              <ul className="danger-confirm-list">
+                <li>Toàn bộ lịch sử quẹt Anime, điểm Vibe Radar &amp; Taste DNA sẽ bị đặt lại về 0.</li>
+                <li>Toàn bộ Watchlist, Reading List (YomiMatch), Nhạc (OtoMatch), Visual Novel (PlayMatch), Địa điểm (TabiMatch) và các Folder/Playlist sẽ bị xóa sạch.</li>
+                <li>Tài khoản đăng nhập của bạn vẫn được giữ nguyên và sẽ chuyển thẳng sang bước Onboarding để tạo hồ sơ mới.</li>
+              </ul>
+              <label className="danger-confirm-check">
+                <input
+                  type="checkbox"
+                  checked={newProfileConfirmed}
+                  onChange={(e) => setNewProfileConfirmed(e.target.checked)}
+                />
+                <span>Tôi hiểu rõ hành động này không thể hoàn tác và đồng ý xóa hồ sơ hiện tại.</span>
+              </label>
+              <div className="danger-confirm-actions">
+                <button type="button" className="quiet" disabled={busy} onClick={() => setNewProfileOpen(false)}>
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  className="danger-solid-btn"
+                  disabled={!newProfileConfirmed || busy}
+                  onClick={async () => {
+                    await onNewProfile();
+                    setNewProfileOpen(false);
+                  }}
+                >
+                  <AlertTriangle size={14} strokeWidth={1.8} />
+                  {busy ? 'Đang khởi tạo…' : 'Xác nhận tạo hồ sơ mới'}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

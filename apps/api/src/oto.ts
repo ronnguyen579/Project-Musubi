@@ -955,6 +955,87 @@ const previewCache = new Map<string, { previewUrl: string | null; artworkUrl: st
 const youtubeCache = new Map<string, string | null>();
 const lyricsCache = new Map<string, { lyrics: string | null; source: string | null }>();
 
+export async function findOtoTrackById(db: pg.Pool, trackId: string): Promise<OtoTrack | null> {
+ let seed: SeedTrack | undefined = [...OTO_CATALOG, ...OTO_CATALOG_EXTRA].find(t => t.id === trackId);
+ if (!seed) {
+  const r = await db.query(
+   `SELECT id, title, artist, album, year, music_genres, moods, era, bpm_feel, bpm, camelot_key, energy,
+           visual_affinities, anime_dna_hints, cultural_story, song_meaning, is_instrumental,
+           preview_url, artwork_url, apple_music_url
+    FROM oto_tracks WHERE id=$1 LIMIT 1`,
+   [trackId]
+  );
+  if (r.rowCount) {
+   const x = r.rows[0];
+   seed = {
+    id: String(x.id),
+    title: String(x.title || ''),
+    artist: String(x.artist || ''),
+    album: String(x.album || ''),
+    year: Number(x.year || 2020),
+    itunesQuery: `${x.artist} ${x.title}`,
+    isInstrumental: Boolean(x.is_instrumental),
+    musicGenres: Array.isArray(x.music_genres) ? x.music_genres.map(String) : [],
+    moods: Array.isArray(x.moods) ? x.moods.map(String) : [],
+    era: String(x.era || '2020s'),
+    bpmFeel: String(x.bpm_feel || `${Number(x.bpm || 112)} BPM`),
+    camelotKey: String(x.camelot_key || '8A'),
+    energy: Number(x.energy ?? 0.6),
+    visualAffinities: Array.isArray(x.visual_affinities) ? x.visual_affinities.map(String) : [],
+    animeDNAHints: Array.isArray(x.anime_dna_hints) ? x.anime_dna_hints.map(String) : [],
+    culturalStory: String(x.cultural_story || ''),
+    songMeaning: x.song_meaning ? String(x.song_meaning) : null,
+    previewUrl: x.preview_url ? String(x.preview_url) : null,
+    artworkUrl: x.artwork_url ? String(x.artwork_url) : '',
+    appleMusicUrl: x.apple_music_url ? String(x.apple_music_url) : undefined,
+    fromDb: true,
+   };
+  }
+ }
+ if (!seed) return null;
+ let previewUrl = seed.previewUrl ?? null;
+ let artworkUrl = seed.artworkUrl ?? '';
+ let appleMusicUrl = seed.appleMusicUrl;
+ if (!previewUrl || !artworkUrl) {
+  const live = await fetchOtoTrackPreview(seed.id).catch(() => null);
+  if (live) {
+   previewUrl = previewUrl || live.previewUrl;
+   artworkUrl = artworkUrl || live.artworkUrl;
+   appleMusicUrl = appleMusicUrl || live.appleMusicUrl;
+  }
+ }
+ const harmonic = TRACK_HARMONIC_META[seed.id] ?? { camelotKey: seed.camelotKey || '8A', energy: seed.energy ?? 0.6 };
+ const bpm = parseBpmFromFeel(seed.bpmFeel);
+ return {
+  id: seed.id,
+  title: seed.title,
+  artist: seed.artist,
+  album: seed.album,
+  year: seed.year,
+  musicGenres: seed.musicGenres,
+  moods: seed.moods,
+  era: seed.era,
+  bpmFeel: seed.bpmFeel,
+  bpm,
+  camelotKey: harmonic.camelotKey,
+  energy: harmonic.energy,
+  visualAffinities: seed.visualAffinities,
+  animeDNAHints: seed.animeDNAHints,
+  culturalStory: seed.culturalStory,
+  songMeaning: seed.songMeaning,
+  isInstrumental: Boolean(seed.isInstrumental),
+  previewUrl,
+  streamUrl: previewUrl && isAllowedOtoAudioUrl(previewUrl) ? `/api/musubi/oto/stream?url=${encodeURIComponent(previewUrl)}` : null,
+  artworkUrl,
+  appleMusicUrl,
+  youtubeMusicUrl: `https://music.youtube.com/search?q=${encodeURIComponent(`${seed.artist} ${seed.title}`)}`,
+  spotifySearchUrl: `https://open.spotify.com/search/${encodeURIComponent(`${seed.artist} ${seed.title}`)}`,
+  matchScore: 90,
+  matchedSignals: seed.moods.slice(0, 3),
+  explanation: seed.culturalStory || `Tác phẩm âm nhạc Nhật Bản (${seed.era}) của ${seed.artist}.`,
+ };
+}
+
 export interface OtoLyricsResult {
  id: string;
  title: string;
