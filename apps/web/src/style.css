@@ -4265,6 +4265,7 @@ main {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-height: 56px;
   padding: 13px 6px;
   border: 0;
   border-right: 1px solid var(--border-hairline);
@@ -4273,11 +4274,21 @@ main {
   color: var(--ink-secondary);
   font-size: 11px;
   font-weight: 500;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .dock-btn:last-child {
   border-right: 0;
+}
+
+.dock-btn.pass {
+  color: color-mix(in srgb, var(--sem-negative) 82%, var(--ink-secondary));
+}
+
+.dock-btn.like {
+  background: color-mix(in srgb, var(--sem-positive) 11%, transparent);
+  color: var(--sem-positive);
+  font-weight: 600;
 }
 
 .dock-btn kbd {
@@ -4294,6 +4305,7 @@ main {
 }
 
 .dock-btn.pass:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sem-negative) 12%, var(--bg-elevated));
   color: var(--sem-negative);
 }
 
@@ -4306,6 +4318,7 @@ main {
 }
 
 .dock-btn.like:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sem-positive) 20%, var(--bg-elevated));
   color: var(--sem-positive);
 }
 
@@ -5090,10 +5103,27 @@ main {
 
 .action-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
   margin-top: 28px;
   padding-top: 22px;
   border-top: 1px solid var(--border-hairline);
+}
+
+.action-row-end {
+  margin-left: auto;
+}
+
+.danger-quiet {
+  color: var(--sem-negative);
+  border-color: color-mix(in srgb, var(--sem-negative) 35%, var(--border-hairline));
+}
+
+.danger-quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sem-negative) 12%, transparent);
+  border-color: var(--sem-negative);
+  color: var(--sem-negative);
 }
 
 .benchmark-grid {
@@ -6902,8 +6932,16 @@ main {
   .sidebar .brand-wordmark,
   .nav-button .nav-label-text,
   .sidebar-section-label,
-  .sidebar-bottom {
+  .sidebar-stats,
+  .sidebar-unlock-cue,
+  .sidebar-ver-badge,
+  .profile-button > div:not(.avatar),
+  .profile-button > svg {
     display: none;
+  }
+  .profile-button {
+    justify-content: center;
+    padding: 8px;
   }
   .nav-button {
     justify-content: center;
@@ -6915,8 +6953,9 @@ main {
   .page {
     padding: 28px 24px 56px;
   }
-  .filters-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .filters-grid,
+  .filters-grid-adv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .swipe-experience {
     grid-template-columns: 1fr;
@@ -6934,49 +6973,79 @@ main {
     top: 0;
     width: 100%;
     z-index: 30;
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-right: 0;
     border-bottom: 1px solid var(--border-hairline);
   }
-  .sidebar .brand {
+  .sidebar .brand,
+  .sidebar-head-row,
+  .sidebar-bottom,
+  .sidebar-updates-block {
     display: none;
   }
   .sidebar nav {
     margin-top: 0;
     display: flex;
     justify-content: space-around;
+    gap: 4px;
   }
+  /* Fitts's Law: place primary 5-world switcher in mobile bottom thumb zone */
   .sidebar-apps-block {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
     margin-top: 0;
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-canvas);
+    border-top: 1px solid var(--border-hairline);
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.22);
   }
   .sidebar-app-switcher {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
   }
   .sidebar-subnav-block {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 0;
+    padding-top: 0;
   }
   .nav-button {
-    padding: 10px 12px;
+    min-height: 44px;
+    padding: 10px 8px;
   }
   .nav-indicator {
-    left: 6px;
-    right: 6px;
+    left: 8px;
+    right: 8px;
     top: auto;
     bottom: 0;
     width: auto;
     height: 2px;
   }
   .topbar {
-    padding: 0 16px;
-    height: 50px;
+    padding: 0 12px;
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
-  .topbar-mode {
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .topbar-mode,
+  .topbar-tour-btn {
     display: none;
   }
   .page {
-    padding: 22px 16px 48px;
+    padding: 20px 14px 88px;
+  }
+  .action-row-end {
+    margin-left: 0;
+    width: 100%;
   }
   .mode-grid {
     grid-template-columns: 1fr;
@@ -11208,4 +11277,284 @@ main {
 :root[data-theme='manga'] h1,
 :root[data-theme='manga'] h2 {
   letter-spacing: -0.02em;
+}
+
+/* ==========================================================================
+   UX PSYCHOLOGY ENHANCEMENTS
+   Zeigarnik Progress, Hick Progressive Disclosure, Doherty Skeletons, Jakob Controls
+   ========================================================================== */
+
+/* Password visibility toggle (Jakob's Law) */
+.auth-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password-wrap input {
+  padding-right: 40px;
+}
+
+.auth-pw-toggle {
+  position: absolute;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.auth-pw-toggle:hover {
+  color: var(--ink-primary);
+}
+
+/* Onboarding Zeigarnik Stepper & Tag Readiness */
+.intro-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.intro-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.intro-step-num {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-hairline);
+  font-size: 10px;
+}
+
+.intro-step.done {
+  color: var(--sem-positive);
+}
+
+.intro-step.done .intro-step-num {
+  border-color: var(--sem-positive);
+  background: color-mix(in srgb, var(--sem-positive) 14%, transparent);
+}
+
+.intro-step.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.intro-step.active .intro-step-num {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.intro-step-line {
+  flex: 0 1 32px;
+  height: 1px;
+  background: var(--border-hairline);
+}
+
+.intro-readiness {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  display: grid;
+  gap: 8px;
+}
+
+.intro-readiness-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.intro-readiness-track {
+  height: 4px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.intro-readiness-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.24s ease;
+}
+
+/* Sidebar Zeigarnik Unlock Cue */
+.sidebar-unlock-cue {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+  text-align: left;
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+
+.sidebar-unlock-cue:hover {
+  border-color: var(--accent);
+}
+
+.sidebar-unlock-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.sidebar-unlock-bar {
+  height: 3px;
+  background: var(--border-hairline);
+  overflow: hidden;
+}
+
+.sidebar-unlock-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Discover Progressive Disclosure Filters (Hick's Law) */
+.filter-select-genre {
+  flex: 0 0 210px;
+  height: 42px;
+}
+
+.filters-grid-adv {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.filters-adv-btn {
+  height: 42px;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.filters-adv-btn.active {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.filters-adv-badge {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.quick-themes-more {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+
+/* Discover Catalog Skeleton Loader (Doherty Threshold) */
+@keyframes musubi-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.anime-skeleton-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.anime-skeleton-poster {
+  aspect-ratio: 2 / 3;
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface) 25%,
+    var(--bg-elevated) 50%,
+    var(--bg-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: musubi-shimmer 1.35s ease-in-out infinite;
+}
+
+.anime-skeleton-line {
+  height: 12px;
+  width: 82%;
+  background: var(--bg-elevated);
+}
+
+.anime-skeleton-line.short {
+  width: 48%;
+  height: 10px;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anime-skeleton-poster {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .filter-select-genre {
+    flex: 1 1 auto;
+  }
+}
+
+/* Ensure Neo Brutalism & Manga Screentone keep clean single-border password inputs & new badges */
+:root[data-theme='brutalism'] .auth-pw-toggle,
+:root[data-theme='manga'] .auth-pw-toggle {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+:root[data-theme='brutalism'] .sidebar-unlock-cue {
+  border: 2px solid #000000;
+  box-shadow: 3px 3px 0 #000000;
+  background: #ffd60a;
+}
+:root[data-theme='brutalism'] .sidebar-unlock-top {
+  color: #000000;
+  font-weight: 700;
+}
+
+:root[data-theme='manga'] .sidebar-unlock-cue {
+  border: 2px solid #0b0b0b;
+  box-shadow: 3px 3px 0 #0b0b0b;
+  background: #ffffff;
+}
+:root[data-theme='manga'] .sidebar-unlock-top {
+  color: #d61f26;
+  font-weight: 700;
 }

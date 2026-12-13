@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { LogIn, Mail, Lock, UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, LogIn, Mail, Lock, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { tr, useLanguage } from '../lib/i18n';
 
@@ -54,6 +54,7 @@ export function AuthModal({
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -240,19 +241,13 @@ export function AuthModal({
         </button>
       </div>
 
-      {googleClientId ? (
+      {googleClientId && (
         <div className="auth-google-box">
           <div ref={googleBtnRef} className="auth-google-slot" />
           {!googleReady && <small className="muted">Loading Google Sign-In…</small>}
           <div className="auth-divider">
             <span>{tr(lang, 'auth.orEmail')}</span>
           </div>
-        </div>
-      ) : (
-        <div className="auth-google-hint">
-          <small className="muted">
-            Để bật nút Đăng nhập Google, thêm biến môi trường <code>GOOGLE_CLIENT_ID</code> vào backend Railway.
-          </small>
         </div>
       )}
 
@@ -286,15 +281,26 @@ export function AuthModal({
           <span>
             <Lock size={12} strokeWidth={1.5} /> {tr(lang, 'auth.password')}
           </span>
-          <input
-            type="password"
-            required
-            minLength={mode === 'register' ? 6 : 1}
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            placeholder={mode === 'register' ? tr(lang, 'auth.passwordPlaceholderNew') : tr(lang, 'auth.passwordPlaceholder')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="auth-password-wrap">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={mode === 'register' ? 6 : 1}
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              placeholder={mode === 'register' ? tr(lang, 'auth.passwordPlaceholderNew') : tr(lang, 'auth.passwordPlaceholder')}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              className="auth-pw-toggle"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            >
+              {showPassword ? <EyeOff size={15} strokeWidth={1.6} /> : <Eye size={15} strokeWidth={1.6} />}
+            </button>
+          </div>
         </label>
 
         {error && <div className="auth-error">{error}</div>}
