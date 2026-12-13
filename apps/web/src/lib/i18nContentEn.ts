@@ -1522,4 +1522,32 @@ export const EXTRA_PATTERN_RULES: ContentPattern[] = [
     re: /^Đã ghim "(.+?)" làm mỏ neo — danh sách tự điều chỉnh tức thì$/,
     en: 'Pinned "$1" as anchor seed — list re-ranked live',
   },
+  // UX Psychology Audit UI additions
+  { re: /^Chọn chế độ$/, en: 'Choose mode' },
+  { re: /^Tinh chỉnh DNA$/, en: 'Calibrate DNA' },
+  { re: /^Mở khóa 5 thế giới$/, en: 'Unlock 5 worlds' },
+  { re: /^Quẹt ngay bằng trực giác hình ảnh\.$/, en: 'Swipe right away by visual intuition.' },
+  {
+    re: /^Không cần chọn thể loại trước\. Xác nhận tên hiển thị rồi bắt đầu quẹt — SigLIP sẽ tự học gu thẩm mỹ của bạn\.$/,
+    en: 'No genres needed upfront. Confirm your display name and start swiping — SigLIP learns your visual taste automatically.',
+  },
+  {
+    re: /^Khuyến nghị chọn 3–5 tín hiệu để deck khởi đầu chuẩn gu nhất \(có thể bỏ qua\)$/,
+    en: 'Pick 3–5 signals for the sharpest starting deck (optional)',
+  },
+  {
+    re: /^Đã chọn (\d+)\/3 tín hiệu gợi ý · Chọn thêm (\d+) để tăng độ chính xác$/,
+    en: 'Selected $1/3 suggested signals · Pick $2 more for higher accuracy',
+  },
+  {
+    re: /^Đã sẵn sàng · (\d+) tín hiệu DNA đã được ghi nhận$/,
+    en: 'Ready to go · $1 DNA signals calibrated',
+  },
+  { re: /^0\/1 Like · Mở khóa 4 thế giới$/, en: '0/1 Like · Unlock 4 worlds' },
+  { re: /^Lọc nâng cao$/, en: 'More filters' },
+  { re: /^\+(\d+) thêm$/, en: '+$1 more' },
+  { re: /^Thu gọn$/, en: 'Collapse' },
+  { re: /^Tùy chỉnh chặn tag$/, en: 'Configure excluded tags' },
+  { re: /^Ẩn mật khẩu$/, en: 'Hide password' },
+  { re: /^Hiện mật khẩu$/, en: 'Show password' },
 ];

@@ -16,7 +16,10 @@ import {
   ChartColumn,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   SlidersHorizontal,
+  Sparkles,
   LogOut,
   RefreshCw,
   X,
@@ -516,29 +519,31 @@ function Intro({
           </p>
         </div>
 
+        <div className="intro-stepper" aria-label="Tiến trình khởi tạo">
+          <div className="intro-step done">
+            <span className="intro-step-num">1</span>
+            <span>Chọn chế độ</span>
+          </div>
+          <span className="intro-step-line" />
+          <div className="intro-step active">
+            <span className="intro-step-num">2</span>
+            <span>Tinh chỉnh DNA</span>
+          </div>
+          <span className="intro-step-line" />
+          <div className="intro-step">
+            <span className="intro-step-num">3</span>
+            <span>Mở khóa 5 thế giới</span>
+          </div>
+        </div>
+
         <div className="mode-grid">
           {modes.map((x) => (
             <button
               type="button"
               key={x.id}
+              aria-pressed={mode === x.id}
               className={'mode-option ' + (mode === x.id ? 'chosen' : '')}
-              onClick={() => {
-                setMode(x.id);
-                if (x.id === 'eyecandy' && !busy)
-                  onCreate({
-                    displayName: name,
-                    mode: 'eyecandy',
-                    genres: [],
-                    themes: [],
-                    demographics: [],
-                    artstyles: [],
-                    pastGenres: [],
-                    exploreGenres: [],
-                    lengthPreference: 'all',
-                    watchedAnimeIds: [],
-                    nsfwEnabled: false,
-                  });
-              }}
+              onClick={() => setMode(x.id)}
             >
               <div className="mode-option-head">
                 <strong>{x.name}</strong>
@@ -550,45 +555,77 @@ function Intro({
         </div>
 
         <AnimatePresence mode="wait">
-          {mode !== 'eyecandy' && (
-            <motion.form
-              key={mode}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-              className="taste-form mode-setup"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onCreate({
-                  displayName: name,
-                  mode,
-                  genres: mode === 'content' ? genres : [],
-                  themes,
-                  demographics,
-                  artstyles: [],
-                  pastGenres: mode === 'lapsed' ? pastGenres : [],
-                  exploreGenres: mode === 'lapsed' ? exploreGenres : [],
-                  watchedAnimeIds: mode === 'lapsed' ? watched.map((a) => a.id) : [],
-                  lengthPreference: length,
-                  nsfwEnabled,
-                });
-              }}
-            >
-              <div className="setup-head">
-                <div>
-                  <h2>{mode === 'content' ? 'What stories are your type?' : 'Your past meets new discoveries.'}</h2>
-                  <p>
-                    {mode === 'content'
-                      ? 'Chọn tự do theo 6 nhóm thể loại — hệ thống kết hợp cả Genre chính lẫn Sub-Genre cho deck khởi đầu.'
-                      : 'Nhập các bộ đã xem, gu trước đây và các thể loại bạn muốn thử sức.'}
-                  </p>
-                </div>
-                <label className="field">
-                  Tên hiển thị
-                  <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
-                </label>
+          <motion.form
+            key={mode}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+            className="taste-form mode-setup"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onCreate({
+                displayName: name,
+                mode,
+                genres: mode === 'content' ? genres : [],
+                themes: mode === 'eyecandy' ? [] : themes,
+                demographics: mode === 'eyecandy' ? [] : demographics,
+                artstyles: [],
+                pastGenres: mode === 'lapsed' ? pastGenres : [],
+                exploreGenres: mode === 'lapsed' ? exploreGenres : [],
+                watchedAnimeIds: mode === 'lapsed' ? watched.map((a) => a.id) : [],
+                lengthPreference: length,
+                nsfwEnabled,
+              });
+            }}
+          >
+            <div className="setup-head">
+              <div>
+                <h2>
+                  {mode === 'eyecandy'
+                    ? 'Quẹt ngay bằng trực giác hình ảnh.'
+                    : mode === 'content'
+                    ? 'What stories are your type?'
+                    : 'Your past meets new discoveries.'}
+                </h2>
+                <p>
+                  {mode === 'eyecandy'
+                    ? 'Không cần chọn thể loại trước. Xác nhận tên hiển thị rồi bắt đầu quẹt — SigLIP sẽ tự học gu thẩm mỹ của bạn.'
+                    : mode === 'content'
+                    ? 'Chọn tự do theo 6 nhóm thể loại — hệ thống kết hợp cả Genre chính lẫn Sub-Genre cho deck khởi đầu.'
+                    : 'Nhập các bộ đã xem, gu trước đây và các thể loại bạn muốn thử sức.'}
+                </p>
               </div>
+              <label className="field">
+                Tên hiển thị
+                <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+              </label>
+            </div>
+
+            {mode !== 'eyecandy' && (() => {
+              const pickedCount =
+                mode === 'content'
+                  ? genres.length + themes.length
+                  : watched.length + pastGenres.length + exploreGenres.length + themes.length;
+              const pct = Math.min(100, Math.round((pickedCount / 5) * 100));
+              return (
+                <div className="intro-readiness" aria-live="polite">
+                  <div className="intro-readiness-row">
+                    <span>
+                      {pickedCount === 0
+                        ? 'Khuyến nghị chọn 3–5 tín hiệu để deck khởi đầu chuẩn gu nhất (có thể bỏ qua)'
+                        : pickedCount < 3
+                        ? `Đã chọn ${pickedCount}/3 tín hiệu gợi ý · Chọn thêm ${3 - pickedCount} để tăng độ chính xác`
+                        : `Đã sẵn sàng · ${pickedCount} tín hiệu DNA đã được ghi nhận`}
+                    </span>
+                    <strong className="mono">{pct}%</strong>
+                  </div>
+                  <div className="intro-readiness-track">
+                    <div className="intro-readiness-fill" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })()}
 
               {(options.nsfwCount ?? 0) > 0 && (
                 <div className="nsfw-panel compact">
@@ -711,7 +748,6 @@ function Intro({
                 </button>
               </div>
             </motion.form>
-          )}
         </AnimatePresence>
       </motion.div>
     </div>
@@ -988,15 +1024,19 @@ function App() {
   const [busy, setBusy] = useState(false);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [genreFilter, setGenreFilter] = useState('');
   const [themeFilter, setThemeFilter] = useState('');
   const [demographicFilter, setDemographicFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [sortFilter, setSortFilter] = useState<SortOption>('default');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showAllQuickThemes, setShowAllQuickThemes] = useState(false);
   const [catalogPage, setCatalogPage] = useState(1);
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalog, setCatalog] = useState<Anime[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
 
   const [expanded, setExpanded] = useState<number | null>(null);
 
@@ -1129,14 +1169,20 @@ function App() {
   }, [refresh]);
 
   useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 220);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
     setCatalogPage(1);
-  }, [search, genreFilter, themeFilter, demographicFilter, typeFilter, yearFilter, sortFilter, profile?.nsfwEnabled]);
+  }, [debouncedSearch, genreFilter, themeFilter, demographicFilter, typeFilter, yearFilter, sortFilter, profile?.nsfwEnabled]);
 
   useEffect(() => {
     if (tab !== 'discover' || !profile) return;
     let active = true;
+    setCatalogLoading(true);
     const params = new URLSearchParams({ limit: String(DISCOVER_LIMIT), page: String(catalogPage) });
-    if (search.trim()) params.set('q', search.trim());
+    if (debouncedSearch.trim()) params.set('q', debouncedSearch.trim());
     if (genreFilter) params.set('genre', genreFilter);
     if (themeFilter) params.set('theme', themeFilter);
     if (demographicFilter) params.set('demographic', demographicFilter);
@@ -1150,11 +1196,14 @@ function App() {
           setCatalogTotal(r.total);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [search, genreFilter, themeFilter, demographicFilter, typeFilter, yearFilter, sortFilter, catalogPage, tab, profile?.id, profile?.nsfwEnabled]);
+  }, [debouncedSearch, genreFilter, themeFilter, demographicFilter, typeFilter, yearFilter, sortFilter, catalogPage, tab, profile?.id, profile?.nsfwEnabled]);
 
   const nsfwThemeSet = useMemo(() => new Set(options.nsfwThemes ?? []), [options.nsfwThemes]);
 
@@ -1634,6 +1683,24 @@ function App() {
 
           <div className="sidebar-apps-block" data-tour="musubi-suite">
             <div className="sidebar-section-label">{tr(language, 'suite.label')}</div>
+            {!hasLikedAnime && (
+              <button
+                type="button"
+                className="sidebar-unlock-cue"
+                onClick={() => {
+                  setActiveApp('animatch');
+                  setTab('swipe');
+                }}
+              >
+                <div className="sidebar-unlock-top">
+                  <Sparkles size={11} strokeWidth={1.7} />
+                  <span>0/1 Like · Mở khóa 4 thế giới</span>
+                </div>
+                <div className="sidebar-unlock-bar">
+                  <span style={{ width: '12%' }} />
+                </div>
+              </button>
+            )}
             <div className="sidebar-app-switcher" role="tablist" aria-label="Chuyển đổi phân hệ">
               {appSuite.map(([appId, icon, label]) => {
                 const isLocked = appId !== 'animatch' && !hasLikedAnime;
@@ -1888,24 +1955,7 @@ function App() {
                           <Search size={15} strokeWidth={1.5} />
                           <input placeholder={tr(language, 'discover.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} />
                         </label>
-                        <label className="filter-select compact">
-                          <SlidersHorizontal size={14} strokeWidth={1.5} />
-                          <select aria-label="Sort order" value={sortFilter} onChange={(e) => setSortFilter(e.target.value as SortOption)}>
-                            <option value="default">{tr(language, 'discover.sortDefault')}</option>
-                            <option value="score">{tr(language, 'discover.sortScore')}</option>
-                            <option value="popular">{tr(language, 'discover.sortPopular')}</option>
-                            <option value="newest">{tr(language, 'discover.sortNewest')}</option>
-                            <option value="title">{tr(language, 'discover.sortTitle')}</option>
-                          </select>
-                        </label>
-                        {hasActiveFilters && (
-                          <button type="button" className="quiet clear-filters" onClick={clearDiscoverFilters}>
-                            <X size={14} strokeWidth={1.5} /> {tr(language, 'discover.reset')}
-                          </button>
-                        )}
-                      </div>
-                      <div className="filters-grid">
-                        <label className="filter-select">
+                        <label className="filter-select filter-select-genre">
                           <select aria-label="Filter by genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
                             <option value="">{tr(language, 'discover.allGenres')} ({visibleGenres.length + popularSubGenres.length})</option>
                             <optgroup label="Core Genres">
@@ -1928,82 +1978,117 @@ function App() {
                             )}
                           </select>
                         </label>
-                        <label className="filter-select">
-                          <select aria-label="Filter by theme" value={themeFilter} onChange={(e) => setThemeFilter(e.target.value)}>
-                            <option value="">{tr(language, 'discover.allThemes')} ({visibleThemes.length})</option>
-                            {(options.popularThemes?.length ?? 0) > 0 && (
-                              <optgroup label="Popular Themes">
-                                {(options.popularThemes ?? []).slice(0, 24).map((t) => (
-                                  <option key={'pop:' + t} value={t}>
+                        <label className="filter-select compact">
+                          <SlidersHorizontal size={14} strokeWidth={1.5} />
+                          <select aria-label="Sort order" value={sortFilter} onChange={(e) => setSortFilter(e.target.value as SortOption)}>
+                            <option value="default">{tr(language, 'discover.sortDefault')}</option>
+                            <option value="score">{tr(language, 'discover.sortScore')}</option>
+                            <option value="popular">{tr(language, 'discover.sortPopular')}</option>
+                            <option value="newest">{tr(language, 'discover.sortNewest')}</option>
+                            <option value="title">{tr(language, 'discover.sortTitle')}</option>
+                          </select>
+                        </label>
+                        {(() => {
+                          const advCount = [themeFilter, demographicFilter, typeFilter, yearFilter].filter(Boolean).length;
+                          const isAdvOpen = showAdvancedFilters || advCount > 0;
+                          return (
+                            <button
+                              type="button"
+                              className={'quiet filters-adv-btn ' + (isAdvOpen ? 'active' : '')}
+                              aria-expanded={isAdvOpen}
+                              onClick={() => setShowAdvancedFilters((v) => !v)}
+                            >
+                              {isAdvOpen ? <ChevronUp size={14} strokeWidth={1.6} /> : <ChevronDown size={14} strokeWidth={1.6} />}
+                              <span>Lọc nâng cao</span>
+                              {advCount > 0 && <em className="filters-adv-badge">{advCount}</em>}
+                            </button>
+                          );
+                        })()}
+                        {hasActiveFilters && (
+                          <button type="button" className="quiet clear-filters" onClick={clearDiscoverFilters}>
+                            <X size={14} strokeWidth={1.5} /> {tr(language, 'discover.reset')}
+                          </button>
+                        )}
+                      </div>
+                      {(showAdvancedFilters || Boolean(themeFilter || demographicFilter || typeFilter || yearFilter)) && (
+                        <div className="filters-grid filters-grid-adv">
+                          <label className="filter-select">
+                            <select aria-label="Filter by theme" value={themeFilter} onChange={(e) => setThemeFilter(e.target.value)}>
+                              <option value="">{tr(language, 'discover.allThemes')} ({visibleThemes.length})</option>
+                              {(options.popularThemes?.length ?? 0) > 0 && (
+                                <optgroup label="Popular Themes">
+                                  {(options.popularThemes ?? []).slice(0, 24).map((t) => (
+                                    <option key={'pop:' + t} value={t}>
+                                      {t}
+                                      {counts[t] ? ` (${counts[t]})` : ''}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
+                              {profile.nsfwEnabled && (options.popularNsfwThemes?.length ?? 0) > 0 && (
+                                <optgroup label="18+ Popular Themes">
+                                  {(options.popularNsfwThemes ?? []).slice(0, 24).map((t) => (
+                                    <option key={'npop:' + t} value={t}>
+                                      {t}
+                                      {counts[t] ? ` (${counts[t]})` : ''}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
+                              <optgroup label="All Themes (A–Z)">
+                                {visibleThemes.map((t) => (
+                                  <option key={'all:' + t} value={t}>
                                     {t}
-                                    {counts[t] ? ` (${counts[t]})` : ''}
                                   </option>
                                 ))}
                               </optgroup>
-                            )}
-                            {profile.nsfwEnabled && (options.popularNsfwThemes?.length ?? 0) > 0 && (
-                              <optgroup label="18+ Popular Themes">
-                                {(options.popularNsfwThemes ?? []).slice(0, 24).map((t) => (
-                                  <option key={'npop:' + t} value={t}>
-                                    {t}
-                                    {counts[t] ? ` (${counts[t]})` : ''}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
-                            <optgroup label="All Themes (A–Z)">
-                              {visibleThemes.map((t) => (
-                                <option key={'all:' + t} value={t}>
+                            </select>
+                          </label>
+                          <label className="filter-select">
+                            <select aria-label="Filter by demographic" value={demographicFilter} onChange={(e) => setDemographicFilter(e.target.value)}>
+                              <option value="">All demographics</option>
+                              {options.demographics.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="filter-select">
+                            <select aria-label="Filter by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                              <option value="">All types</option>
+                              {visibleTypes.map((t) => (
+                                <option key={t} value={t}>
                                   {t}
                                 </option>
                               ))}
-                            </optgroup>
-                          </select>
-                        </label>
-                        <label className="filter-select">
-                          <select aria-label="Filter by demographic" value={demographicFilter} onChange={(e) => setDemographicFilter(e.target.value)}>
-                            <option value="">All demographics</option>
-                            {options.demographics.map((d) => (
-                              <option key={d} value={d}>
-                                {d}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="filter-select">
-                          <select aria-label="Filter by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                            <option value="">All types</option>
-                            {visibleTypes.map((t) => (
-                              <option key={t} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="filter-select">
-                          <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
-                            <option value="">All years</option>
-                            <optgroup label="By Decade">
-                              <option value="2020s">2020s (2020–2029)</option>
-                              <option value="2010s">2010s (2010–2019)</option>
-                              <option value="2000s">2000s (2000–2009)</option>
-                              <option value="1990s">1990s (1990–1999)</option>
-                              <option value="classic">Classic (&lt;1990)</option>
-                            </optgroup>
-                            <optgroup label="Recent Years">
-                              {recentYears.map((y) => (
-                                <option key={y} value={String(y)}>
-                                  {y}
-                                </option>
-                              ))}
-                            </optgroup>
-                          </select>
-                        </label>
-                      </div>
+                            </select>
+                          </label>
+                          <label className="filter-select">
+                            <select aria-label="Filter by year" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                              <option value="">All years</option>
+                              <optgroup label="By Decade">
+                                <option value="2020s">2020s (2020–2029)</option>
+                                <option value="2010s">2010s (2010–2019)</option>
+                                <option value="2000s">2000s (2000–2009)</option>
+                                <option value="1990s">1990s (1990–1999)</option>
+                                <option value="classic">Classic (&lt;1990)</option>
+                              </optgroup>
+                              <optgroup label="Recent Years">
+                                {recentYears.map((y) => (
+                                  <option key={y} value={String(y)}>
+                                    {y}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            </select>
+                          </label>
+                        </div>
+                      )}
                       {popularDiscoverThemes.length > 0 && (
                         <div className="quick-themes">
                           <span className="quick-themes-label">{profile.nsfwEnabled ? '18+ / THEMES:' : 'SUB-GENRES:'}</span>
-                          {popularDiscoverThemes.map((t) => (
+                          {(showAllQuickThemes ? popularDiscoverThemes : popularDiscoverThemes.slice(0, 6)).map((t) => (
                             <button
                               key={t}
                               type="button"
@@ -2013,10 +2098,29 @@ function App() {
                               {t}
                             </button>
                           ))}
+                          {popularDiscoverThemes.length > 6 && (
+                            <button
+                              type="button"
+                              className="chip mini quick-themes-more"
+                              onClick={() => setShowAllQuickThemes((v) => !v)}
+                            >
+                              {showAllQuickThemes ? 'Thu gọn' : `+${popularDiscoverThemes.length - 6} thêm`}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
-                    {catalog.length > 0 ? (
+                    {catalogLoading ? (
+                      <div className="anime-grid" aria-busy="true" aria-label="Đang tải danh sách anime">
+                        {Array.from({ length: 12 }).map((_, idx) => (
+                          <div className="anime-skeleton-tile" key={idx}>
+                            <div className="anime-skeleton-poster" />
+                            <div className="anime-skeleton-line" />
+                            <div className="anime-skeleton-line short" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : catalog.length > 0 ? (
                       <div className="anime-grid">
                         {catalog.map((a) => (
                           <button className="anime-tile" key={a.id} onClick={() => setExpanded(a.id)}>
@@ -2207,6 +2311,9 @@ function ProfileEditor({
   const [themes, setThemes] = useState(profile.themes);
   const [excludedGenres, setExcludedGenres] = useState(profile.excludedGenres || []);
   const [excludedThemes, setExcludedThemes] = useState(profile.excludedThemes || []);
+  const [excludeOpen, setExcludeOpen] = useState(
+    (profile.excludedGenres?.length ?? 0) + (profile.excludedThemes?.length ?? 0) > 0
+  );
   const [demographics, setDemographics] = useState(profile.demographics || []);
   const [mode, setMode] = useState<DiscoveryMode>(profile.mode);
   const [length, setLength] = useState(profile.lengthPreference ?? 'all');
@@ -2456,34 +2563,51 @@ function ProfileEditor({
       />
 
       <div className="pref-section-card" data-tour="exclude-tags">
-        <h3>EXCLUDE TAGS · LOẠI TRỪ KHÔNG MONG MUỐN ({excludedGenres.length + excludedThemes.length} ĐÃ CHẶN)</h3>
-        <p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>
-          Các thể loại hoặc chủ đề được chọn bên dưới sẽ bị <strong>loại hoàn toàn</strong> khỏi deck gợi ý Swipe Mode.
-        </p>
-        <div className="chipset" style={{ marginBottom: 12 }}>
-          {(nsfw ? [...new Set([...options.genres, ...(options.nsfwGenres ?? [])])].sort() : options.genres).map((x) => (
-            <button
-              type="button"
-              className={'chip ' + (excludedGenres.includes(x) ? 'excluded' : '')}
-              key={`ex-g-${x}`}
-              onClick={() => tog(excludedGenres, setExcludedGenres, x)}
-            >
-              {excludedGenres.includes(x) ? `✕ ${x}` : x}
-            </button>
-          ))}
+        <div className="pref-section-head">
+          <div>
+            <h3>EXCLUDE TAGS · LOẠI TRỪ KHÔNG MONG MUỐN ({excludedGenres.length + excludedThemes.length} ĐÃ CHẶN)</h3>
+            <p className="muted" style={{ marginTop: 0, marginBottom: 0, fontSize: 12.5 }}>
+              Các thể loại hoặc chủ đề được chọn sẽ bị <strong>loại hoàn toàn</strong> khỏi deck gợi ý Swipe Mode.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="quiet"
+            aria-expanded={excludeOpen}
+            onClick={() => setExcludeOpen((v) => !v)}
+          >
+            {excludeOpen ? <ChevronUp size={14} strokeWidth={1.6} /> : <ChevronDown size={14} strokeWidth={1.6} />}
+            {excludeOpen ? 'Thu gọn' : 'Tùy chỉnh chặn tag'}
+          </button>
         </div>
-        <div className="chipset">
-          {(nsfw ? [...new Set([...(options.popularThemes ?? options.themes), ...(options.popularNsfwThemes ?? [])])].slice(0, 32) : (options.popularThemes ?? options.themes).slice(0, 26)).map((x) => (
-            <button
-              type="button"
-              className={'chip ' + (excludedThemes.includes(x) ? 'excluded' : '')}
-              key={`ex-t-${x}`}
-              onClick={() => tog(excludedThemes, setExcludedThemes, x)}
-            >
-              {excludedThemes.includes(x) ? `✕ ${x}` : x}
-            </button>
-          ))}
-        </div>
+        {excludeOpen && (
+          <div style={{ marginTop: 14 }}>
+            <div className="chipset" style={{ marginBottom: 12 }}>
+              {(nsfw ? [...new Set([...options.genres, ...(options.nsfwGenres ?? [])])].sort() : options.genres).map((x) => (
+                <button
+                  type="button"
+                  className={'chip ' + (excludedGenres.includes(x) ? 'excluded' : '')}
+                  key={`ex-g-${x}`}
+                  onClick={() => tog(excludedGenres, setExcludedGenres, x)}
+                >
+                  {excludedGenres.includes(x) ? `✕ ${x}` : x}
+                </button>
+              ))}
+            </div>
+            <div className="chipset">
+              {(nsfw ? [...new Set([...(options.popularThemes ?? options.themes), ...(options.popularNsfwThemes ?? [])])].slice(0, 32) : (options.popularThemes ?? options.themes).slice(0, 26)).map((x) => (
+                <button
+                  type="button"
+                  className={'chip ' + (excludedThemes.includes(x) ? 'excluded' : '')}
+                  key={`ex-t-${x}`}
+                  onClick={() => tog(excludedThemes, setExcludedThemes, x)}
+                >
+                  {excludedThemes.includes(x) ? `✕ ${x}` : x}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="pref-section-card">
@@ -2568,7 +2692,8 @@ function ProfileEditor({
           <Compass size={14} strokeWidth={1.5} /> {tr(language, 'prefs.replayTour')}
         </button>
         <button
-          className="quiet"
+          type="button"
+          className="quiet danger-quiet action-row-end"
           onClick={() => {
             if (confirm('Đăng xuất khỏi tài khoản trên trình duyệt này?')) logout();
           }}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
-import { BookmarkPlus, Check, ChevronDown, ExternalLink, Eye, Heart, MessageSquareQuote, Play, RotateCcw, Sparkles, Star, Tv, X } from 'lucide-react';
+import { BookmarkPlus, Check, ChevronDown, ExternalLink, Heart, MessageSquareQuote, Play, RotateCcw, Sparkles, Star, Tv, X } from 'lucide-react';
 import { InlineConceptProgress } from './ConceptProgressBar';
 import { MediaCharactersSection } from './MediaCharactersSection';
 import { trackApiCall } from '../lib/apiProgress';
@@ -1009,17 +1009,15 @@ export function SwipeExperience({
             </div>
 
             <div className="card-subinfo">
-              <span className="match-pill">
-                RELEVANCE · <b>{deck[0].relevance.toFixed(3)}</b>
+              <span
+                className="match-pill"
+                title={`Engine relevance score: ${deck[0].relevance.toFixed(3)}`}
+              >
+                MATCH · <b>{matchPct}%</b>
               </span>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="quiet" onClick={() => setDetailsOpen(true)}>
-                  <Eye size={13} strokeWidth={1.5} /> Xem chi tiết
-                </button>
-                <button onClick={() => void onBookmark(card.id)} className="quiet" disabled={busy}>
-                  <BookmarkPlus size={14} strokeWidth={1.5} /> Watchlist
-                </button>
-              </div>
+              <button onClick={() => void onBookmark(card.id)} className="quiet" disabled={busy}>
+                <BookmarkPlus size={14} strokeWidth={1.5} /> Watchlist
+              </button>
             </div>
           </>
         ) : (
