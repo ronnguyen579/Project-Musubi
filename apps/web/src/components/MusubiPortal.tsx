@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { toast } from 'sonner';
 import { InlineConceptProgress } from './ConceptProgressBar';
 import { MediaCharactersSection } from './MediaCharactersSection';
+import { MediaStoryArcsSection } from './MediaStoryArcsSection';
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -416,6 +417,16 @@ function YomiDetailModal({
 
           <div className="yomi-modal-section">
             <MediaCharactersSection mediaType="manga" externalId={item.id} synopsis={item.synopsis} compactHeading />
+          </div>
+
+          <div className="yomi-modal-section">
+            <MediaStoryArcsSection
+              mediaType="manga"
+              externalId={item.id}
+              title={item.titleEnglish || item.title}
+              imageUrl={item.imageUrl}
+              totalUnits={item.chapters}
+            />
           </div>
 
           <div className="yomi-modal-section">
@@ -894,7 +905,7 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [viewMode, setViewModeState] = useState<YomiSubTab>(activeTab ?? 'swipe');
-  const [formatFilter, setFormatFilter] = useState<'all' | 'MANGA' | 'NOVEL'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'MANGA' | 'MANHWA' | 'MANHUA' | 'NOVEL'>('all');
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -1068,6 +1079,9 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
   const filterList = useCallback(
     (items: YomiItem[]) => {
       if (formatFilter === 'all') return items;
+      if (formatFilter === 'MANHWA') return items.filter((x) => x.format === 'MANGA' && (x.countryOfOrigin === 'KR' || /manhwa/i.test(x.formatLabel)));
+      if (formatFilter === 'MANHUA') return items.filter((x) => x.format === 'MANGA' && (x.countryOfOrigin === 'CN' || x.countryOfOrigin === 'TW' || /manhua/i.test(x.formatLabel)));
+      if (formatFilter === 'MANGA') return items.filter((x) => x.format === 'MANGA' && x.countryOfOrigin !== 'KR' && x.countryOfOrigin !== 'CN' && x.countryOfOrigin !== 'TW');
       return items.filter((x) => x.format === formatFilter);
     },
     [formatFilter]
@@ -1155,14 +1169,14 @@ export function YomiExperience({ apiFetch, activeTab, onTabChange }: YomiExperie
           </div>
         )}
         <div className="yomi-filter-pills" role="group" aria-label="Lọc định dạng YomiMatch">
-          {(['all', 'MANGA', 'NOVEL'] as const).map((f) => (
+          {(['all', 'MANGA', 'MANHWA', 'MANHUA', 'NOVEL'] as const).map((f) => (
             <button
               key={f}
               type="button"
               className={'chip mini ' + (formatFilter === f ? 'picked' : '')}
               onClick={() => setFormatFilter(f)}
             >
-              {f === 'all' ? 'Tất cả' : f === 'MANGA' ? 'Manga' : 'Light Novel'}
+              {f === 'all' ? 'Tất cả' : f === 'MANGA' ? 'Manga (JP)' : f === 'MANHWA' ? 'Manhwa (KR)' : f === 'MANHUA' ? 'Manhua (CN)' : 'Light Novel'}
             </button>
           ))}
         </div>
@@ -1275,7 +1289,7 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [viewMode, setViewMode] = useState<'swipe' | 'catalog' | 'saved'>('swipe');
-  const [formatFilter, setFormatFilter] = useState<'all' | 'MANGA' | 'NOVEL'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'MANGA' | 'MANHWA' | 'MANHUA' | 'NOVEL'>('all');
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
 
   const swipedYomiIdsRef = useRef<Set<number>>(new Set());
@@ -1451,6 +1465,9 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
   const filterList = useCallback(
     (items: YomiItem[]) => {
       if (formatFilter === 'all') return items;
+      if (formatFilter === 'MANHWA') return items.filter((x) => x.format === 'MANGA' && (x.countryOfOrigin === 'KR' || /manhwa/i.test(x.formatLabel)));
+      if (formatFilter === 'MANHUA') return items.filter((x) => x.format === 'MANGA' && (x.countryOfOrigin === 'CN' || x.countryOfOrigin === 'TW' || /manhua/i.test(x.formatLabel)));
+      if (formatFilter === 'MANGA') return items.filter((x) => x.format === 'MANGA' && x.countryOfOrigin !== 'KR' && x.countryOfOrigin !== 'CN' && x.countryOfOrigin !== 'TW');
       return items.filter((x) => x.format === formatFilter);
     },
     [formatFilter]
@@ -1687,14 +1704,14 @@ export function MusubiPortal({ apiFetch, displayName, initialDomain = 'yomi', on
                       </button>
                     </div>
                     <div className="yomi-filter-pills" role="group" aria-label="Lọc định dạng YomiMatch">
-                      {(['all', 'MANGA', 'NOVEL'] as const).map((f) => (
+                      {(['all', 'MANGA', 'MANHWA', 'MANHUA', 'NOVEL'] as const).map((f) => (
                         <button
                           key={f}
                           type="button"
                           className={'chip mini ' + (formatFilter === f ? 'picked' : '')}
                           onClick={() => setFormatFilter(f)}
                         >
-                          {f === 'all' ? 'Tất cả' : f === 'MANGA' ? 'Manga' : 'Light Novel'}
+                          {f === 'all' ? 'Tất cả' : f === 'MANGA' ? 'Manga (JP)' : f === 'MANHWA' ? 'Manhwa (KR)' : f === 'MANHUA' ? 'Manhua (CN)' : 'Light Novel'}
                         </button>
                       ))}
                     </div>

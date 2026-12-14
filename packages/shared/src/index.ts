@@ -83,6 +83,7 @@ export interface YomiItem {
  titleNative?:string;
  format:YomiFormat;
  formatLabel:string;
+ countryOfOrigin?:string;
  status:string;
  chapters:number|null;
  volumes:number|null;

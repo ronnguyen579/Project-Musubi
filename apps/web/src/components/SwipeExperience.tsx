@@ -3,6 +3,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform, type Pa
 import { BookmarkPlus, Check, ChevronDown, ExternalLink, Heart, MessageSquareQuote, Play, RotateCcw, Sparkles, Star, Tv, X } from 'lucide-react';
 import { InlineConceptProgress } from './ConceptProgressBar';
 import { MediaCharactersSection } from './MediaCharactersSection';
+import { MediaStoryArcsSection } from './MediaStoryArcsSection';
 import { trackApiCall } from '../lib/apiProgress';
 import {
   formatVisualStyleTag,
@@ -624,6 +625,15 @@ export function AnimeDetailScreen({
           </section>
           <section>
             <MediaCharactersSection mediaType="anime" externalId={anime.id} synopsis={anime.synopsis} />
+          </section>
+          <section>
+            <MediaStoryArcsSection
+              mediaType="anime"
+              externalId={anime.id}
+              title={anime.titleEnglish || anime.title}
+              imageUrl={anime.imageUrl}
+              totalUnits={anime.episodes}
+            />
           </section>
           <section>
             <h2>Thông tin sản xuất</h2>

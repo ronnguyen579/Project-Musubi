@@ -1,183 +1,133 @@
-# Project Musubi 1.0.5 (結び)
+# Project Musubi (結び) — v1.2.0
 
-![Version](https://img.shields.io/badge/Version-1.0.5-c83e37)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-![React](https://img.shields.io/badge/React_19-20232A?logo=react)
-![Fastify](https://img.shields.io/badge/Fastify-000000?logo=fastify)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![License](https://img.shields.io/badge/License-Non--Commercial-1B365D)
+**One Taste DNA · Five Cultural Worlds · Built for Both Cold-Start & Lapsed Explorers**
 
-> **One taste. Five worlds. Zero cold-start friction.**
-> **Project Musubi 1.0.5** là hệ sinh thái khám phá văn hóa Nhật Bản xuyên miền được phát triển bởi **Nhóm Ngũ Vị Hương (Lớp 25C04 — Khoa CNTT, Trường ĐH Khoa học Tự nhiên, ĐHQG TP.HCM)** cho đồ án môn **Computational Thinking**. Từ **Inside-Out Taste DNA** ở **AniMatch**, sợi chỉ đỏ *Musubi* kết nối liên thông sang **Manga & Light Novel (YomiMatch)**, **Âm nhạc Nhật Bản (OtoMatch)**, **Visual Novel (PlayMatch)** và **Địa danh hành hương Seichi Junrei (TabiMatch)** trên nền tảng đám mây thống nhất.
+Project Musubi là nền tảng khám phá và theo dõi văn hóa Nhật Bản – Á Đông đa lĩnh vực (phát triển từ nguyên mẫu **Anime Starter** → **AniMatch** → hệ sinh thái **5 thế giới hợp nhất** bởi nhóm **Ngũ Vị Hương — Lớp 25C04, Trường Đại học Khoa học Tự nhiên — ĐHQG TP.HCM**).
+
+Hệ thống học **Taste DNA đa phương thức** (thể loại, mô típ, đặc trưng thị giác **SigLIP 768 chiều**, và đồ thị phần trước/phần sau) từ thao tác quẹt thẻ 0ms của người dùng, đồng thời mở rộng thành sợi chỉ đỏ kết nối sang **Manga / Manhwa / Manhua / Light Novel**, **Âm nhạc Nhật Bản**, **Visual Novel** và **Du lịch hành hương bối cảnh Anime (Seichi Junrei)** — kèm công cụ **Lapsed Catch-Up & Story Arc Recap** giúp người đọc/xem lâu năm quay lại mạch truyện mà không sợ quên hay dính spoiler.
 
 ---
 
-## Mục lục
+## Hệ sinh thái 5 Thế giới (Musubi Suite)
 
-- [1. Tổng quan Project Musubi 1.0.5 & 4 Trụ cột Tư duy Tính toán](#1-tổng-quan-project-musubi-105--4-trụ-cột-tư-duy-tính-toán)
-- [2. Tài khoản, Onboarding & Hướng dẫn tương tác](#2-tài-khoản-onboarding--hướng-dẫn-tương-tác)
-- [3. Giao diện, 5 Chủ đề (Themes), Sidebar & Đa ngôn ngữ](#3-giao-diện-5-chủ-đề-themes-sidebar--đa-ngôn-ngữ)
-- [4. Account Profile: My Library 5 Phân hệ & Preferences](#4-account-profile-my-library-5-phân-hệ--preferences)
-- [5. Năm Thế giới của Project Musubi](#5-năm-thế-giới-của-project-musubi)
-  - [5.1. AniMatch — Anime Recommendation Engine](#51-animatch--anime-recommendation-engine)
-  - [5.2. YomiMatch — Manga & Light Novel](#52-yomimatch--manga--light-novel)
-  - [5.3. OtoMatch — Midnight Sonic Orbit](#53-otomatch--midnight-sonic-orbit)
-  - [5.4. PlayMatch — Visual Novel Console & Dossier](#54-playmatch--visual-novel-console--dossier)
-  - [5.5. TabiMatch — 360° Street View & Seichi Junrei](#55-tabimatch--360-street-view--seichi-junrei)
-- [6. Kiến trúc Cloud & Cấu trúc Workspace](#6-kiến-trúc-cloud--cấu-trúc-workspace)
-- [7. Benchmark, Kiểm thử & Báo cáo Chi tiết](#7-benchmark-kiểm-thử--báo-cáo-chi-tiết)
-- [8. Bảo mật, CI/CD & Giấy phép (Non-Commercial)](#8-bảo-mật-cicd--giấy-phép-non-commercial)
+| Phân hệ | Miền nội dung | Thuật toán & Nguồn dữ liệu nổi bật |
+| :--- | :--- | :--- |
+| **AniMatch** | **11,783+ Anime** (MyAnimeList + Jikan + AniList) | Hybrid Multi-Channel Scoring (Genre + Theme + SigLIP Visual Cosine) + **MMR Re-ranking** + **Auto-Pivot** + **Franchise Prequel Gate** + **SEER-Greedy (IJCAI-20)** Review Explanations + **Spoiler-Free Characters & Early Relationships** |
+| **YomiMatch** | **Manga (JP) · Manhwa (KR) · Manhua (CN) · Light Novel** | 2-Hop **Knowledge Graph** (`Page(idMal_in)`) + **Cross-Domain Collaborative Filtering** (AniList Community CF + Local User-KNN) + **Story Arcs Recap & Memory Anchor** |
+| **OtoMatch** | **Âm nhạc Nhật Bản** (City Pop, J-Rock, Shibuya-kei, Lo-fi, Anisong…) | **Vibe-to-Sound Bridge** + Harmonic **Camelot Key & BPM** Mixing + 30s Audio Preview Stream + On-demand **LRCLIB Lyrics** |
+| **PlayMatch** | **Visual Novel** (VNDB + Steam Store) | **Story / Art / OST / Pacing** multi-axis filtering + VNDB Public Shelf Import + Full VNDB Dossier (screenshots, specs, trailer, reviews) |
+| **TabiMatch** | **Địa điểm hành hương Nhật Bản** (*Seichi Junrei*) | **Visual-to-Place Bridge** + Kết nối cảnh phim thật + **Google Street View 360°** & Google Maps nhúng trực tiếp |
 
 ---
 
-## 1. Tổng quan Project Musubi 1.0.5 & 4 Trụ cột Tư duy Tính toán
+## Tính năng nổi bật đến bản v1.2.0
 
-- **Hành trình tiến hóa:** Xuất phát từ nguyên mẫu sơ khai *Anime Starter* (41 tựa phim gắn nhãn thủ công), hệ thống đã phát triển thành nền tảng xuyên miền **5 phân hệ ngang hàng** (**AniMatch · YomiMatch · OtoMatch · PlayMatch · TabiMatch**) cùng **Account Profile** và mục **UPDATES → Changelog (`v1.0.0`–`v1.0.5`)**.
-- **Inside-Out Taste DNA:** Thay vì xếp hạng đại trà (*Outside-In*), hệ thống học gu thể loại, mô típ (*themes*), thẩm mỹ thị giác (**SigLIP 768-dim** đã *mean-centered*), bảng màu và thập niên từ chính các lượt quẹt thẻ 0 ms của bạn để chuyển giao tri thức sang 4 loại hình còn lại.
-- **100% Cloud Persistence:** Toàn bộ tài khoản, phiên đăng nhập, hồ sơ gu, lịch sử swipe, thư viện 5 phân hệ, folder/playlist cá nhân, ngôn ngữ hiển thị và bài đánh giá đều lưu trực tiếp trên **PostgreSQL 17 (Neon)**.
+### 1. Lapsed User Catch-Up, Story Arc Recap & Manhwa/Manhua (Mới ở v1.2.0)
+- **Tóm tắt chia theo Story Arc (Progressive Disclosure):** Mỗi Arc hiển thị sẵn *Tên Arc + Khoảng chương/tập + 1 câu bối cảnh mở đầu không spoil* để nhận diện vị trí; phần tóm tắt diễn biến chi tiết được **đóng kín mặc định** và đánh dấu cảnh báo các Arc nằm sau mốc đọc hiện tại.
+- **Điểm neo trí nhớ (Memory Anchor):** Lưu số chương/tập đang dừng, Arc hiện tại, trạng thái (`Đang theo dõi`, `Tạm nghỉ`, `Hoàn thành`, `Tạm drop`) và ghi chú 1 dòng ngay trong hồ sơ Anime / YomiMatch / My Library. Tự động tính số chương/tập mới ra thêm và số ngày bỏ dở.
+- **Nguồn dữ liệu kép:** Tự động lấy & cache Story Arc từ **Wikipedia MediaWiki API** (30 ngày) kết hợp **Đóng góp cộng đồng (Community Arc Notes)**.
+- **Dải Lapsed Catch-Up trong My Library:** Hiển thị ngay các bộ đang đọc/xem dở kèm badge tiến độ (`Ch. 85` / `Ep. 12`) trên từng thẻ poster.
+- **Mở rộng YomiMatch cho Manhwa & Manhua:** Bổ sung lát cắt dữ liệu AniList riêng cho **Manhwa (KR)** và **Manhua (CN)** cùng bộ lọc 5 chế độ (`Tất cả` · `Manga (JP)` · `Manhwa (KR)` · `Manhua (CN)` · `Light Novel`).
 
-### Áp dụng 4 Trụ cột Tư duy Tính toán (Computational Thinking)
+### 2. My Library Hợp nhất 5 Phân hệ & Xem Chi Tiết Toàn Diện
+- **Nhấp chuột trái xem đầy đủ hồ sơ** cho tất cả 5 thế giới (Anime, Manga/Manhwa/Manhua/LN, Âm nhạc có phát thử 30s & lời bài hát, Visual Novel VNDB dossier, Địa điểm có Street View 360° & bản đồ).
+- Quản lý **Folder / Playlist tùy chỉnh**, sắp xếp thứ tự thẻ, tìm kiếm tức thì và tính năng **Pick 1 Tonight** chọn ngẫu nhiên thông minh theo từng phân hệ hoặc từng Folder.
 
-| Trụ cột | Ứng dụng cốt lõi trong Project Musubi |
-| :--- | :--- |
-| **Decomposition** | Phân rã bài toán thành 7 bài toán con (*Cold-Start, Popularity Bias, Khoảng cách thị giác, Trôi dạt gu, Spoiler hậu truyện, Bong bóng lọc, Thiếu minh bạch*) và kiến trúc Monorepo 4 tầng (`apps/web`, `apps/api`, `packages/engine`, Python offline pipeline). |
-| **Pattern Recognition** | Phát hiện hiện tượng dị hướng hình nón (*Cone Anisotropy*, cosine nền `0,71 → ~0` sau *mean-centering*), phân bố long-tail TF-IDF, cấu trúc tiền truyện 5 thế hệ, giao thoa gu xuyên miền và ngưỡng mỏi 3 lượt *Pass/Watched* liên tiếp. |
-| **Abstraction** | Trừu tượng hóa tác phẩm thành vector đa kênh (`d_x` TF-IDF + `v_x` SigLIP 768-d), người dùng thành `TasteProfile`, cử chỉ quẹt 4 hướng thành hook dùng chung `useMusubiSwipe`, và kho lưu trữ 5 app thành `UnifiedLibraryHub`. |
-| **Algorithm Design** | Kết hợp Rocchio có suy giảm thời gian (`0,95` / `tau=0,4` sau 14 ngày), Bayesian Quality Smoothing (`C=2500, m=7,2`), Strict Sequel Gate 5 thế hệ, MMR (`lambda=0,75 → 0,57`) + Auto-Pivot, 2-Hop Community CF & Local User-KNN, Camelot Wheel Harmonic Mixing. |
+### 3. Giải thích cá nhân hóa SEER-Greedy & Nhân vật không Spoiler
+- **SEER-Greedy (Le & Lauw, IJCAI-20):** Tổng hợp câu trích dẫn đánh giá thực tế từ cộng đồng AniList/Jikan theo đúng các khía cạnh (Aspect Demand) khớp với Taste DNA người dùng, tự động lọc spoiler và câu cảm xúc trái chiều.
+- **Characters & Early-Story Relationships:** Hiển thị dàn nhân vật kèm ảnh đại diện, vai trò, mô tả đầu truyện đã lọc sạch spoiler và mối quan hệ mở đầu suy luận tự động.
 
----
+### 4. Tài khoản Tách biệt (Google vs Web), OTP 6 chữ số, reCAPTCHA & New Profile
+- **Tách riêng hoàn toàn Tài khoản Google và Tài khoản Web** (`UNIQUE(email, auth_provider)`): dữ liệu, Taste DNA và thư viện độc lập kể cả khi dùng chung một địa chỉ Gmail.
+- **Xác minh mã 6 chữ số qua Gmail (OTP):** Băm SHA-256, hiệu lực 10 phút, giới hạn 5 lần thử; hỗ trợ gửi email qua **Brevo**, **Resend**, hoặc **Google Apps Script Webhook** (không cần cài thêm gói npm).
+- **Bảo vệ reCAPTCHA:** Hỗ trợ **Google reCAPTCHA v2 Checkbox** (`RECAPTCHA_SITE_KEY` + `RECAPTCHA_SECRET_KEY`) và tự động chuyển sang Anti-Bot ký HMAC khi chạy cục bộ chưa cấu hình key.
+- **Bảo mật tầng ứng dụng:** HttpOnly Session Cookie, xác thực chữ ký RS256 JWKS cho Google Sign-In, chống CSRF (`Sec-Fetch-Site` + `Origin`), kiểm tra magic bytes nhị phân cho ảnh Avatar tải lên, CSP/HSTS headers.
+- **New Profile (Tạo hồ sơ mới):** Nút reset hồ sơ trong Preferences kèm hộp thoại cảnh báo không thể hoàn tác (bắt buộc tích xác nhận) để bắt đầu lại Onboarding từ đầu.
 
-## 2. Tài khoản, Onboarding & Hướng dẫn tương tác
+### 5. Giao diện, Đa ngôn ngữ & Trải nghiệm UX
+- **7 Giao diện (Themes):** *Midnight Dark*, *Studio Light*, *Bauhaus*, *Kyoto Washi*, *Matcha Dusk*, **Neo Brutalism**, và **Manga Screentone** (đồng bộ theo tài khoản).
+- **Đa ngôn ngữ toàn trang:** `Default` / `English` / `Tiếng Việt` áp dụng trên mọi tab, bộ lọc, modal và hướng dẫn (bảo toàn tên tác phẩm gốc).
+- **Thông báo cập nhật 1 lần (One-Time Release Modal):** Tự hiển thị khi có phiên bản mới (`last_seen_changelog_version`), sau khi đóng sẽ không lặp lại.
+- **Tối ưu UX Tâm lý Hành vi:** Thanh điều hướng 5 thế giới đặt tại vùng ngón cái trên di động (`≤ 720px`), Progressive Disclosure cho bộ lọc Discover, 220ms debounce + 12-tile poster skeleton shimmer, và bước xác nhận an toàn cho Onboarding.
 
-- **Đăng nhập & Đăng ký bảo mật:**
-  - Hỗ trợ **Email / Mật khẩu** và **Google Sign-In** (Google Identity Services).
-  - Xác thực bằng **HttpOnly Session Cookie (`animatch_sid`)** đi qua same-origin proxy (`/api/*`) giữa Vercel và Railway.
-- **Quy trình người dùng mới (First-Run Flow):**
-  1. **Project Musubi Auth Gate:** Màn hình chào mừng *“One taste. Five worlds.”* để đăng nhập hoặc tạo tài khoản.
-  2. **AniMatch Onboarding:** Chọn chế độ khám phá, thể loại & mô típ yêu thích để khởi tạo **Anime DNA** ban đầu.
-  3. **Tutorial Tương tác (Manga Speech-Bubble):** Khoanh sáng trực tiếp vào vùng thao tác (*click-through spotlight*), chờ người dùng thực hiện hành động thật (bấm nút, đổi tab, Like bộ Anime đầu tiên…) rồi tự động chuyển bước. Khung bubble có thể **kéo di chuyển tự do** trên màn hình.
-  4. **Mở khóa 4 Thế giới:** Sau khi **Like bộ Anime đầu tiên**, hệ thống mở khóa toàn bộ **YomiMatch, OtoMatch, PlayMatch và TabiMatch**.
-- **Hướng dẫn theo từng trang:** Nút **`? Hướng dẫn`** ngay trên thanh Topbar luôn mở đúng bộ hướng dẫn tương tác cho phân hệ bạn đang đứng (AniMatch 10 bước, YomiMatch 7 bước, OtoMatch 6 bước, PlayMatch 6 bước, TabiMatch 5 bước, Account Profile 7 bước).
-
----
-
-## 3. Giao diện, 5 Chủ đề (Themes), Sidebar & Đa ngôn ngữ
-
-- **5 Chủ đề đồng bộ theo tài khoản:** Chuyển đổi tức thì trên thanh Topbar:
-
-| Theme | ID | Phong cách thị giác |
-| --- | --- | --- |
-| **Midnight Atelier** | `dark` | Nền sơn mài tối `#0a0a0c`, nhấn vàng champagne `#c9b795` |
-| **Studio Light** | `light` | Nền giấy gallery sáng `#f6f4ee`, nhấn đỏ chu sa `#c83e2b` |
-| **Bauhaus Construct** | `bauhaus` | Hình học 1919 viền đậm `#141414`, tam sắc Đỏ · Vàng · Xanh Cobalt |
-| **Kyoto Washi** | `washi` | Giấy dó thủ công ấm `#efe7d6` & dấu triện đỏ son *Shu-iro* `#b83227` |
-| **Matcha Dusk** | `matcha` | Xanh lục trà trầm `#0e1511` & điểm nhấn matcha `#84b86c` |
-
-- **Ngôn ngữ hiển thị 3 chế độ (`Default / English / Tiếng Việt`):** Chọn trực tiếp ở góc phải Topbar hoặc trong *Preferences*. Bộ dịch (`LanguageProvider` + `i18nContentEn.ts`) chuyển ngữ toàn bộ nút bấm, bộ lọc, lý do CF, lời giải thích, liner notes nhạc và hướng dẫn du lịch mà vẫn giữ nguyên tên gốc tác phẩm.
-- **Sidebar & Topbar tinh gọn:** Sidebar hỗ trợ **thu gọn (`72px`)**, **cuộn dọc mượt** để luôn truy cập được *Account Profile*, đặt menu con lên trên *Musubi Suite* và bổ sung mục **UPDATES → Changelog (`v1.0.0`–`v1.0.5`)**. Topbar tinh gọn chỉ giữ Hướng dẫn, Theme, Account và Ngôn ngữ (các mục *18+ NSFW* và *Đăng xuất* tập trung trong *Preferences*).
+### 6. Public Read-Only Scraper API v1
+- Cung cấp bộ endpoint công khai chỉ đọc `/api/public/v1/*` (`docs`, `anime`, `anime/:id`, `export/anime.ndjson`, `manga`, `manga/:id/characters`, `vn`, `tracks`) hỗ trợ tùy chọn bảo vệ qua `SCRAPER_API_KEY`.
 
 ---
 
-## 4. Account Profile: My Library 5 Phân hệ & Preferences
-
-Mục **Account Profile** tách thành 2 không gian chuyên biệt:
-
-- **My Library (`#account/library`):**
-  - Chia thành 5 kho thư viện poster đứng sắc nét: **Anime · Manga / Light Novel · Âm Nhạc · Visual Novel · Địa điểm**.
-  - **Pick 1 Tonight riêng cho từng phân hệ:** Chọn nhanh 1 tác phẩm hợp tâm trạng tối nay ngay trong kho đang mở.
-  - **Folders & Playlists tùy chỉnh:** Tự tạo thư mục (hoặc Playlist riêng cho Âm Nhạc), chọn màu nhận diện, gắn nhãn phân loại và dùng nút `←` / `→` để sắp xếp lại thứ tự các mục theo ý muốn.
-- **Preferences (`#account/preferences`):**
-  - **Tùy biến hồ sơ:** Upload trực tiếp ảnh **Avatar** từ máy (tự nén tối ưu 256×256), sửa tên hiển thị, Bio và màu khung hồ sơ.
-  - **Discovery Mode & Gu thưởng thức:** Chuyển đổi nhanh chế độ gợi ý, sở thích thể loại/mô típ và bật/tắt **18+ NSFW Mode**.
-  - **Exclude Tags (Loại trừ không mong muốn):** Chọn các thể loại hoặc mô típ muốn chặn vĩnh viễn khỏi deck gợi ý.
-
----
-
-## 5. Năm Thế giới của Project Musubi
-
-### 5.1. AniMatch — *Anime Recommendation Engine*
-
-- **3 Chế độ gợi ý:**
-  - **Eye-Candy First** (`15% Genre · 15% Theme · 70% Visual`): Ưu tiên thẩm mỹ, nét vẽ, ánh sáng và bảng màu thông qua **SigLIP 768-dim Dense Visual Embeddings**.
-  - **Content First** (`48% Genre · 42% Theme · 10% Visual`): Tập trung vào cốt truyện, thể loại và mô típ.
-  - **Lapsed User** (`38% Genre · 37% Theme · 25% Visual`): Cân bằng lại gu hiện tại khi quay lại xem anime.
-- **0ms Optimistic Swipe & Phím tắt:** `→` Like · `←` Pass · `↑` Watched · `↓` Chi tiết; hỗ trợ **Undo**, **Auto-Pivot** bằng thuật toán **MMR Diversity** và **Strict Sequel Gate** (ẩn hậu truyện cho tới khi xem tiền truyện).
-- **Live Vibe Radar:** Biểu đồ đa giác 3 tab (*Genre · Theme · Visual*) cập nhật tức thì theo từng lượt quẹt.
-- **Discover Catalog:** Kho **13.138+ anime** lọc sâu theo thể loại, mô típ, định dạng, điểm số, thập kỷ và tìm kiếm tức thì.
-
-### 5.2. YomiMatch — *Manga & Light Novel*
-
-- **2 Không gian gọn nhẹ:** **Swipe & Blind Hook** (làm mờ bìa, ẩn tên để chọn qua **1 câu hook cốt truyện** không spoiler) và **Catalog & Graph** (toàn bộ mục đã lưu quy tụ về *Account Profile → My Library*).
-- **Knowledge Graph & 3-Slice Discovery:** Truy vết cạnh `SOURCE / ADAPTATION / SIDE_STORY / SPIN_OFF / SEQUEL / PREQUEL` bằng truy vấn lô `Page(idMal_in)` + `MANGA_FIELDS_CORE` (chống lỗi quá tải GraphQL), kết hợp **2-Hop Community CF + Local User-KNN**, **3 lát cắt khám phá song song** (Manga, Light Novel, One-Shot) và nút **`+`** lưu nhanh thẳng vào *My Library*.
-- **Reader Reviews & Bản quyền:** Đọc và viết review (lưu PostgreSQL), liên kết tới các nền tảng đọc bản quyền ưu tiên **JP → EN**.
-
-### 5.3. OtoMatch — *Midnight Sonic Orbit*
-
-- **2 Không gian tập trung:** **Sonic Orbit** (phòng nghe đĩa than 60fps trên Web Audio API, Radial FFT Visualizer, Audio Stream Proxy) và **Track Catalog** (duyệt & mở rộng trực tiếp từ Apple iTunes JP; danh sách đã lưu đồng bộ về *Account Profile → My Library → Âm Nhạc*).
-- **Phrase-Quantized DJ Crossfader:** Gợi ý 3 **Vệ tinh chuyển nhịp** (*Giữ mạch · Đẩy nhịp · Trầm lắng*) dựa trên hòa âm **Camelot Wheel (`1A–12B`)** và **BPM**, tự chuyển mượt tại **Cue Node** hoặc **Smart Cue Skip**.
-- **Kho nhạc Nhật thật:** **1.256+ bài nhạc Nhật Bản** (City Pop, Jazz Fusion, Shibuya-kei, Lo-Fi, Shoegaze, Math Rock, Wagakki, J-Rock…), kèm câu chuyện văn hóa, ý nghĩa bài hát và lời bài hát từ **LRCLIB**.
-
-### 5.4. PlayMatch — *Visual Novel Console & Dossier*
-
-- **Interactive Console (`0ms` Re-rank):** 3 thanh trượt **Popular ↔ Deep Niche**, **Classic ↔ Recent**, **Niche Shelves ↔ Anime DNA**; lọc theo thời lượng, thể loại, **Có bản dịch tiếng Việt**, **OELVN / Non-JP** và **Seed Anchoring** trên kho **647+ Visual Novel** từ VNDB Kana API v2.
-- **16:9 Hero Spotlight & CG Filmstrip:** Tôn vinh CG gốc màn hình ngang, xem Trailer YouTube nhúng trực tiếp và chuyển nhanh ảnh CG qua dải filmstrip.
-- **VN Dossier Modal:** Tổng hợp đầy đủ **Publishers, Developers, Staff, Game Engine, Voice Level, Relations**, **Cấu hình tối thiểu / khuyến nghị** (Steam Store / SteamCMD / VNDB Releases) và **Player Reviews thật** có **Spoiler Guard**.
-- **Niche Shelves:** Tạo kệ sưu tập riêng hoặc nhập trực tiếp danh sách công khai từ **VNDB (`u...`)** (các mục Wishlist & Đã chơi quản lý thống nhất tại *Account Profile → My Library*).
-
-### 5.5. TabiMatch — *360° Street View & Seichi Junrei*
-
-- Kết nối bối cảnh anime tới các địa điểm hành hương thực tế khắp Nhật Bản.
-- Hiển thị song song thẻ địa điểm và khung **Google Street View 360° / Pilgrimage Map** tương tác trực tiếp kèm tọa độ GPS, mùa đẹp nhất và mẹo di chuyển thực địa.
-
----
-
-## 6. Kiến trúc Cloud & Cấu trúc Workspace
-
-```mermaid
-flowchart LR
-    U[Browser] --> V[Vercel Edge · React 19 SPA]
-    V -->|"/api/* Same-Origin Rewrite + Cookie animatch_sid"| R[Railway · Fastify API]
-    R --> E[packages/engine · TF-IDF · SigLIP · Rocchio · MMR]
-    R --> DB[(Neon PostgreSQL)]
-    R --> EXT[AniList · VNDB · SteamCMD · iTunes JP · LRCLIB · Google]
-```
+## Kiến trúc Monorepo
 
 ```text
 Project-Musubi/
 ├── apps/
-│   ├── api/                 # Fastify REST API, Cookie Auth, Unified Library, Musubi Bridges
-│   └── web/                 # React 19 + Vite UI, 5-Theme Design System, Interactive Tutorial
+│   ├── api/                 # Fastify + TypeScript REST API (PostgreSQL, SigLIP loader, Auth OTP/reCAPTCHA, Story Arcs, Public API v1)
+│   └── web/                 # React 19 + Vite + Framer Motion SPA (7 themes, i18n, 5-world suite, My Library)
 ├── packages/
-│   ├── engine/              # Anime Recommendation Engine (TF-IDF, SigLIP, Rocchio, MMR, Exclude Filter)
-│   └── shared/              # Shared TypeScript types, PlayMatch scorer, OtoMatch harmonic planner
+│   ├── engine/              # Core Recommendation Engine (Hybrid Scoring, MMR, Auto-Pivot, SEER-Greedy)
+│   └── shared/              # Shared TypeScript interfaces, tag normalization & visual style helpers
 ├── database/
-│   └── schema.sql           # PostgreSQL schema & auto-migrations (accounts, sessions, folders, musubi_*)
-├── data/                    # Anime datasets & 768-dim SigLIP float16 visual embeddings
-├── benchmarks/              # Offline sequential simulation benchmark & summary
-├── tests/                   # Unit & integration test suites
-├── railpack.json            # Railway Node service build & start configuration
-├── vercel.json              # Vercel frontend build & /api/* proxy rewrite rules
-└── QA_BENCHMARK_PLAYBOOK_VI.md
+│   └── schema.sql           # PostgreSQL 17 schema & idempotent migrations
+├── data/
+│   ├── visual_embeddings.f16.bin       # Precomputed 768-dim SigLIP visual vectors (float16)
+│   └── visual_embeddings_ids.json      # Anime ID index for visual embeddings
+├── scripts/                 # Catalog enrichment, review importer, dataset utilities
+├── benchmarks/              # Synthetic evaluation suite (Eye-Candy / Content / Lapsed)
+└── tests/                   # Node native test runner unit tests (engine, musubi, seer, characters, authSecurity, storyArcs)
 ```
 
 ---
 
-## 7. Benchmark, Kiểm thử & Báo cáo Chi tiết
+## Cài đặt & Chạy Cục bộ
 
-- **Unit & Integration Tests (`tests/*.test.ts`):** Toàn bộ **58/58 bài kiểm thử (`node:test`)** bao phủ engine TF-IDF/SigLIP/Rocchio, Strict Sequel Gate, YomiMatch `Page(idMal_in)` + 2-Hop CF, OtoMatch Camelot Wheel, PlayMatch VNDB/Steam parsers và TabiMatch Street View.
-- **Sequential Benchmark (`benchmarks/results/summary.json`):** Đánh giá mô phỏng trên **13.138 anime** (5 seeds × 20 bước) qua 6 kịch bản hành vi (*Eye-Candy ổn định / đổi gu*, *Content ổn định / đổi gu*, *Lapsed giữ gu / đổi gu*) đạt **`0` vi phạm thứ tự franchise** và độ đa dạng **ILD `0,772 – 0,860`**.
-- **Báo cáo & Tài liệu chuyên sâu:** Xem báo cáo đầy đủ môn Computational Thinking tại [BaoCao_ComputationalThinking_ProjectMusubi_NguViHuong.docx](./BaoCao_ComputationalThinking_ProjectMusubi_NguViHuong.docx) và playbook phản biện tại [QA_BENCHMARK_PLAYBOOK_VI.md](./QA_BENCHMARK_PLAYBOOK_VI.md).
+### Yêu cầu hệ thống
+- **Node.js** `>= 20` (khuyến nghị Node 22/24)
+- **PostgreSQL** `>= 15` (tương thích hoàn toàn với **Neon PostgreSQL**)
+
+### 1. Cài đặt dependencies & tạo file `.env`
+```bash
+npm install
+cp .env.example .env
+```
+
+Điền tối thiểu `DATABASE_URL` vào `.env`. Các biến tùy chọn quan trọng (xem chi tiết tại [.env.example](.env.example)):
+- `WEB_ORIGIN`: Origin frontend được phép CORS/CSRF (ví dụ `http://localhost:5173` hoặc domain Vercel).
+- `GOOGLE_CLIENT_ID`: Bật đăng nhập bằng Google Identity Services.
+- `RECAPTCHA_SITE_KEY` & `RECAPTCHA_SECRET_KEY`: Bật Google reCAPTCHA v2 Checkbox *(nếu để trống sẽ tự dùng Anti-Bot ký HMAC tích hợp sẵn)*.
+- `BREVO_API_KEY` hoặc `RESEND_API_KEY` hoặc `EMAIL_WEBHOOK_URL` (+ `EMAIL_FROM`): Gửi mã xác minh 6 chữ số thực tế về Gmail.
+- `YOUTUBE_API_KEY`: Bổ sung tìm trailer YouTube trực tiếp.
+- `SCRAPER_API_KEY`: Tùy chọn khóa API cho `/api/public/v1/*`.
+
+### 2. Chạy Backend & Frontend
+```bash
+# Terminal 1 — Backend API (port 3001, tự động chạy migration từ database/schema.sql)
+npm run dev:api
+
+# Terminal 2 — Frontend Vite SPA (port 5173, proxy /api -> 127.0.0.1:3001)
+npm run dev:web
+```
+
+### 3. Kiểm thử & Build
+```bash
+# Chạy unit test (Node test runner)
+npm test
+
+# Kiểm tra TypeScript & build production
+npm run build -w @animatch/web
+npm run build -w @animatch/api
+
+# Chạy bộ benchmark đánh giá thuật toán gợi ý
+npm run benchmark
+```
 
 ---
 
-## 8. Bảo mật, CI/CD & Giấy phép (Non-Commercial)
-
-- **Bảo mật API & Hạ tầng:** Xác thực Google Sign-In bằng **RS256 JWKS**, chống **CSRF** qua `Origin` / `Sec-Fetch-Site`, kiểm tra **Magic Bytes (PNG/JPEG/WebP)** khi upload Avatar, thu hồi toàn bộ phiên cũ khi đổi mật khẩu, che ẩn token trong log (*Log Redaction*), và thiết lập **HSTS + CSP** tại [vercel.json](./vercel.json). Chi tiết tại [SECURITY.md](./SECURITY.md).
-- **CI/CD & Làm giàu dữ liệu (`GitHub Actions`):**
-  - `.github/workflows/ci.yml`: Tự động chạy `typecheck`, **58 unit tests** và build production khi push code.
-  - `.github/workflows/enrich-catalog.yml`: Tự động quét AniList định kỳ để bổ sung dữ liệu cho các thể loại/chủ đề còn thưa (`< 100` bộ).
-- **Đóng góp & Giấy phép:** Xem quy trình Pull Request tại [CONTRIBUTING.md](./CONTRIBUTING.md). Mã nguồn phát hành theo giấy phép **phi thương mại** tại [LICENSE](./LICENSE) (cho phép sử dụng cá nhân, học tập và nghiên cứu; **nghiêm cấm sử dụng vào mục đích thương mại** khi chưa có văn bản đồng ý của tác giả).
+## Triển khai Production (Deployment)
+- **Frontend:** Deploy trên **Vercel** (cấu hình sẵn trong [vercel.json](vercel.json), kèm CSP chuẩn cho Google Sign-In, reCAPTCHA, YouTube & Google Maps Street View).
+- **Backend:** Deploy trên nền tảng Node.js dài hạn có tối thiểu `512 MB – 1 GB RAM` (Railway, VPS Ubuntu + PM2 + Cloudflare Tunnel, hoặc Azure/DigitalOcean) để nạp trọn bộ `visual_embeddings.f16.bin` vào bộ nhớ.
+- **Database:** **Neon PostgreSQL 17** (hỗ trợ tự động migration khi khởi động server).
 
 ---
 
-**Project Musubi 1.0.5** — Developed by **Nhóm Ngũ Vị Hương (25C04 · HCMUS)** with React 19, TypeScript, Motion, Web Audio API, Fastify, and PostgreSQL 17.
+## Ghi công & Tác giả
+Thực hiện bởi nhóm **Ngũ Vị Hương** — Môn học *Tư duy Tính toán (Computational Thinking)*, lớp **25C04**, Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên — ĐHQG TP.HCM.
+Trân trọng cảm ơn **Thầy Lê Trung Hoàng** cùng toàn thể các bạn lớp **25C04** đã đóng góp những ý tưởng thực tiễn định hình nên Project Musubi hôm nay.

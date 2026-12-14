@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpen,
+  Clock,
   FolderPlus,
   Gamepad2,
   ListMusic,
@@ -71,6 +73,36 @@ export type UnifiedLibraryPayload = {
     pass: Array<{ id: string; title: string; subtitle: string; imageUrl: string; action: string; tags: string[] }>;
   };
   folders: LibraryFolderRecord[];
+  progressMap?: Record<
+    string,
+    {
+      currentUnit: number | null;
+      totalUnits: number | null;
+      currentArcTitle: string;
+      memoryNote: string;
+      status: string;
+      updatedAt: string;
+      newUnitsAvailable: number;
+      daysSinceUpdate: number;
+      isLapsed: boolean;
+    }
+  >;
+};
+
+type ResumeProgressItem = {
+  mediaType: 'anime' | 'manga';
+  externalId: number;
+  title: string;
+  imageUrl: string;
+  currentUnit: number | null;
+  totalUnits: number | null;
+  currentArcTitle: string;
+  memoryNote: string;
+  status: string;
+  updatedAt: string;
+  newUnitsAvailable: number;
+  daysSinceUpdate: number;
+  isLapsed: boolean;
 };
 
 type PickTonightResult = {
@@ -113,6 +145,7 @@ export function UnifiedLibraryHub({
   const lang = useLanguage();
   const [activeDomain, setActiveDomain] = useState<LibraryDomain>('anime');
   const [data, setData] = useState<UnifiedLibraryPayload | null>(null);
+  const [resumeItems, setResumeItems] = useState<ResumeProgressItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [sortMode, setSortMode] = useState<'recent' | 'alpha'>('recent');
@@ -189,8 +222,12 @@ export function UnifiedLibraryHub({
   const loadUnified = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiFetch<UnifiedLibraryPayload>('/api/library/unified');
+      const [res, resumeRes] = await Promise.all([
+        apiFetch<UnifiedLibraryPayload>('/api/library/unified'),
+        apiFetch<{ items: ResumeProgressItem[] }>('/api/library/resume').catch(() => ({ items: [] })),
+      ]);
       setData(res);
+      setResumeItems(resumeRes.items ?? []);
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -477,6 +514,72 @@ export function UnifiedLibraryHub({
           </div>
         )}
       </section>
+
+      {/* Lapsed User Catch-Up & Memory Anchor Strip (for Anime & Manga/Manhwa/Manhua) */}
+      {(activeDomain === 'anime' || activeDomain === 'yomi') && (() => {
+        const targetType = activeDomain === 'anime' ? 'anime' : 'manga';
+        const catchupList = resumeItems.filter((r) => r.mediaType === targetType && r.status !== 'completed');
+        if (catchupList.length === 0) return null;
+        return (
+          <section className="lapsed-catchup-panel">
+            <div className="lapsed-catchup-head">
+              <div>
+                <span className="tonight-kicker">
+                  <Bookmark size={12} strokeWidth={1.7} /> LAPSED CATCH-UP · ĐỌC &amp; XEM TIẾP TỪ ĐIỂM DỪNG ({catchupList.length})
+                </span>
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
+                  Mở nhanh hồ sơ để xem lại <strong>Tóm tắt theo Arc (không spoil trước)</strong> &amp; ghi chú trí nhớ của bạn.
+                </p>
+              </div>
+            </div>
+            <div className="lapsed-catchup-grid">
+              {catchupList.slice(0, 6).map((r) => (
+                <button
+                  key={`${r.mediaType}-${r.externalId}`}
+                  type="button"
+                  className="lapsed-catchup-card"
+                  onClick={() =>
+                    openItemDetail(activeDomain, {
+                      id: String(r.externalId),
+                      title: r.title,
+                      imageUrl: r.imageUrl,
+                      subtitle: r.currentArcTitle || undefined,
+                    })
+                  }
+                >
+                  {r.imageUrl ? (
+                    <img src={r.imageUrl} alt={r.title} className="lapsed-catchup-thumb" loading="lazy" />
+                  ) : (
+                    <div className="lapsed-catchup-thumb poster-fallback">{domainMeta.icon}</div>
+                  )}
+                  <div className="lapsed-catchup-info">
+                    <strong title={r.title}>{r.title}</strong>
+                    <div className="lapsed-catchup-meta">
+                      {r.currentUnit !== null && (
+                        <span className="lapsed-unit-pill">
+                          {targetType === 'manga' ? `Ch. ${r.currentUnit}` : `Ep. ${r.currentUnit}`}
+                          {r.totalUnits ? `/${r.totalUnits}` : ''}
+                        </span>
+                      )}
+                      {r.newUnitsAvailable > 0 && (
+                        <span className="catchup-delta-pill">
+                          +{r.newUnitsAvailable} mới
+                        </span>
+                      )}
+                      {r.currentArcTitle && <span className="lapsed-arc-tag">{r.currentArcTitle}</span>}
+                    </div>
+                    {r.memoryNote && <p className="lapsed-note-preview">“{r.memoryNote}”</p>}
+                    <small className="muted">
+                      <Clock size={10} strokeWidth={1.6} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      {r.daysSinceUpdate === 0 ? 'Cập nhật hôm nay' : `${r.daysSinceUpdate} ngày trước`} · Mở Recap →
+                    </small>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Main Split: Left = Folders / Playlists, Right = Vertical Poster Grid */}
       <div className="unified-lib-layout">
@@ -769,6 +872,12 @@ export function UnifiedLibraryHub({
                                         <Star size={10} fill="currentColor" strokeWidth={1.5} /> {a.score.toFixed(2)}
                                       </span>
                                     ) : null}
+                                    {data?.progressMap?.[`anime:${a.id}`]?.currentUnit !== null &&
+                                      data?.progressMap?.[`anime:${a.id}`]?.currentUnit !== undefined && (
+                                        <span className="lib-progress-chip">
+                                          Ep. {data.progressMap[`anime:${a.id}`].currentUnit}
+                                        </span>
+                                      )}
                                   </div>
                                   <div className="lib-poster-meta">
                                     <strong title={a.title}>{a.title}</strong>
@@ -880,6 +989,12 @@ export function UnifiedLibraryHub({
                                       <div className="poster-fallback">読</div>
                                     )}
                                     <span className="lib-poster-badge">{it.format === 'NOVEL' ? 'LN' : 'MANGA'}</span>
+                                    {data?.progressMap?.[`manga:${it.id}`]?.currentUnit !== null &&
+                                      data?.progressMap?.[`manga:${it.id}`]?.currentUnit !== undefined && (
+                                        <span className="lib-progress-chip">
+                                          Ch. {data.progressMap[`manga:${it.id}`].currentUnit}
+                                        </span>
+                                      )}
                                   </div>
                                   <div className="lib-poster-meta">
                                     <strong title={it.title}>{it.title}</strong>
