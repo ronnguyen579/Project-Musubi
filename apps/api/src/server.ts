@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { AniMatchEngine, bayesianQuality, computeTasteSignals, MODE_WEIGHTS, synthesizeSeerExplanation } from '@animatch/engine';
 import { fetchAnimeReviewsForSeer } from './seerReviews.js';
 import { fetchMediaCharacters } from './characters.js';
+import { computeCatchUpDelta, fetchMediaStoryArcs } from './storyArcs.js';
 import {
  createBuiltinCaptchaChallenge,
  deliverOtpEmail,
@@ -145,6 +146,9 @@ await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT
 await db.query("CREATE TABLE IF NOT EXISTS anime_media_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS anime_reviews_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, reviews JSONB NOT NULL DEFAULT '[]'::jsonb, source TEXT NOT NULL DEFAULT 'AniList', fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS media_characters_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
+await db.query("CREATE TABLE IF NOT EXISTS media_story_arcs_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'none', source_url TEXT NOT NULL DEFAULT '', arcs JSONB NOT NULL DEFAULT '[]'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
+await db.query("CREATE TABLE IF NOT EXISTS media_story_arcs_community (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, arc_order INTEGER NOT NULL DEFAULT 1, arc_title TEXT NOT NULL, range_label TEXT NOT NULL DEFAULT '', premise TEXT NOT NULL DEFAULT '', recap_summary TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT 'Reader', created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+await db.query("CREATE TABLE IF NOT EXISTS user_media_progress (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', current_unit INTEGER, total_units INTEGER, current_arc_title TEXT NOT NULL DEFAULT '', memory_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress','on_hold','completed','dropped')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (profile_id, media_type, external_id))");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_cache (cache_key TEXT PRIMARY KEY, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_feedback (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), action TEXT NOT NULL CHECK (action IN ('want','pass','read')), format TEXT NOT NULL DEFAULT 'MANGA', title TEXT NOT NULL DEFAULT '', genres TEXT[] NOT NULL DEFAULT '{}', themes TEXT[] NOT NULL DEFAULT '{}', image_url TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_reviews (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, yomi_id INTEGER NOT NULL CHECK (yomi_id > 0), author_name TEXT NOT NULL DEFAULT 'Reader', score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 100), summary TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -874,6 +878,164 @@ app.get('/api/musubi/yomi/:id/characters',async(req,reply)=>{
  const synopsis=typeof (req.query as any)?.synopsis==='string'?String((req.query as any).synopsis).slice(0,900):'';
  return fetchMediaCharacters(db,'manga',id,synopsis);
 });
+
+// Arc-by-Arc Story Recap & Lapsed User Memory Anchor endpoints
+app.get('/api/media/:mediaType/:id/arcs',async(req,reply)=>{
+ const mediaType=String((req.params as any)?.mediaType||'').trim();
+ if(mediaType!=='anime'&&mediaType!=='manga')return reply.code(400).send({error:'mediaType phải là anime hoặc manga'});
+ const id=Number((req.params as any)?.id);
+ if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid media ID'});
+ const p=getProfile(req);
+ let title=typeof (req.query as any)?.title==='string'?String((req.query as any).title).trim().slice(0,180):'';
+ let totalUnits:number|null=null;
+ if(mediaType==='anime'){
+  const a=engine.byId.get(id);
+  if(a){
+   if(!title)title=a.titleEnglish||a.title;
+   totalUnits=a.episodes??null;
+  }
+ }else{
+  const cachedYomi=await db.query('SELECT payload FROM musubi_yomi_cache WHERE cache_key=$1',[`yomi_item_detail_${id}`]);
+  const payload=cachedYomi.rows[0]?.payload;
+  if(payload){
+   if(!title&&payload.title)title=String(payload.title);
+   if(Number.isInteger(payload.chapters))totalUnits=Number(payload.chapters);
+  }
+ }
+ return fetchMediaStoryArcs(db,{mediaType,externalId:id,title,profileId:p.id,totalUnits});
+});
+
+app.post('/api/media/:mediaType/:id/arcs',async(req,reply)=>{
+ try{
+  const mediaType=String((req.params as any)?.mediaType||'').trim();
+  if(mediaType!=='anime'&&mediaType!=='manga')return reply.code(400).send({error:'mediaType phải là anime hoặc manga'});
+  const id=Number((req.params as any)?.id);
+  if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid media ID'});
+  const body=z.object({
+   arcOrder:z.coerce.number().int().min(1).max(200).default(1),
+   arcTitle:z.string().trim().min(2).max(120),
+   rangeLabel:z.string().trim().max(48).default(''),
+   premise:z.string().trim().max(260).default(''),
+   recapSummary:z.string().trim().min(12).max(1500),
+  }).parse(req.body||{});
+  const p=getProfile(req);
+  const res=await db.query(
+   'INSERT INTO media_story_arcs_community(profile_id,media_type,external_id,arc_order,arc_title,range_label,premise,recap_summary,author_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,created_at',
+   [p.id,mediaType,id,body.arcOrder,body.arcTitle,body.rangeLabel,body.premise,body.recapSummary,p.displayName||'Reader']
+  );
+  return reply.code(201).send({
+   ok:true,
+   arc:{
+    id:`comm-${res.rows[0].id}`,
+    order:body.arcOrder,
+    title:body.arcTitle,
+    rangeLabel:body.rangeLabel||(mediaType==='manga'?'Ch. ?':'Ep. ?'),
+    premise:body.premise,
+    recapSummary:body.recapSummary,
+    source:'community',
+    author:p.displayName||'Reader',
+    createdAt:new Date(res.rows[0].created_at).toISOString().slice(0,10),
+   },
+  });
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.put('/api/media/:mediaType/:id/progress',async(req,reply)=>{
+ try{
+  const mediaType=String((req.params as any)?.mediaType||'').trim();
+  if(mediaType!=='anime'&&mediaType!=='manga')return reply.code(400).send({error:'mediaType phải là anime hoặc manga'});
+  const id=Number((req.params as any)?.id);
+  if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid media ID'});
+  const body=z.object({
+   title:z.string().trim().max(220).default(''),
+   imageUrl:z.string().trim().max(600).default(''),
+   currentUnit:z.coerce.number().int().min(0).max(50000).nullable().optional(),
+   totalUnits:z.coerce.number().int().min(0).max(50000).nullable().optional(),
+   currentArcTitle:z.string().trim().max(140).default(''),
+   memoryNote:z.string().trim().max(400).default(''),
+   status:z.enum(['in_progress','on_hold','completed','dropped']).default('in_progress'),
+  }).parse(req.body||{});
+  const p=getProfile(req);
+  let resolvedTitle=body.title;
+  let resolvedImage=body.imageUrl;
+  let resolvedTotal=body.totalUnits??null;
+  if(mediaType==='anime'){
+   const a=engine.byId.get(id);
+   if(a){
+    if(!resolvedTitle)resolvedTitle=a.title;
+    if(!resolvedImage)resolvedImage=a.imageUrl;
+    if(resolvedTotal===null)resolvedTotal=a.episodes??null;
+   }
+  }
+  const res=await db.query(
+   `INSERT INTO user_media_progress(profile_id,media_type,external_id,title,image_url,current_unit,total_units,current_arc_title,memory_note,status,updated_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+    ON CONFLICT (profile_id,media_type,external_id) DO UPDATE SET
+     title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE user_media_progress.title END,
+     image_url=CASE WHEN excluded.image_url<>'' THEN excluded.image_url ELSE user_media_progress.image_url END,
+     current_unit=excluded.current_unit,
+     total_units=COALESCE(excluded.total_units,user_media_progress.total_units),
+     current_arc_title=excluded.current_arc_title,
+     memory_note=excluded.memory_note,
+     status=excluded.status,
+     updated_at=now()
+    RETURNING media_type,external_id,title,image_url,current_unit,total_units,current_arc_title,memory_note,status,updated_at`,
+   [p.id,mediaType,id,resolvedTitle,resolvedImage,body.currentUnit??null,resolvedTotal,body.currentArcTitle,body.memoryNote,body.status]
+  );
+  const row=res.rows[0];
+  const curUnit=row.current_unit!==null?Number(row.current_unit):null;
+  const totUnits=row.total_units!==null?Number(row.total_units):null;
+  const updatedAt=new Date(row.updated_at).toISOString();
+  const delta=computeCatchUpDelta({currentUnit:curUnit,totalUnits:totUnits,updatedAt});
+  return {
+   ok:true,
+   progress:{
+    mediaType,
+    externalId:id,
+    title:String(row.title||''),
+    imageUrl:String(row.image_url||''),
+    currentUnit:curUnit,
+    totalUnits:totUnits,
+    currentArcTitle:String(row.current_arc_title||''),
+    memoryNote:String(row.memory_note||''),
+    status:row.status,
+    updatedAt,
+    ...delta,
+   },
+  };
+ }catch(e){if(!err(reply,e))throw e}
+});
+
+app.get('/api/library/resume',async(req)=>{
+ const p=getProfile(req);
+ const r=await db.query(
+  "SELECT media_type,external_id,title,image_url,current_unit,total_units,current_arc_title,memory_note,status,updated_at FROM user_media_progress WHERE profile_id=$1 ORDER BY CASE WHEN status='on_hold' THEN 0 WHEN status='in_progress' THEN 1 ELSE 2 END, updated_at ASC LIMIT 40",
+  [p.id]
+ );
+ const items=r.rows.map((row:any)=>{
+  const mediaType=row.media_type as 'anime'|'manga';
+  const externalId=Number(row.external_id);
+  const animeObj=mediaType==='anime'?engine.byId.get(externalId):undefined;
+  const totalUnits=animeObj?.episodes??(row.total_units!==null?Number(row.total_units):null);
+  const currentUnit=row.current_unit!==null?Number(row.current_unit):null;
+  const updatedAt=new Date(row.updated_at).toISOString();
+  const delta=computeCatchUpDelta({currentUnit,totalUnits,updatedAt});
+  return {
+   mediaType,
+   externalId,
+   title:String(row.title||animeObj?.title||`#${externalId}`),
+   imageUrl:String(row.image_url||animeObj?.imageUrl||''),
+   currentUnit,
+   totalUnits,
+   currentArcTitle:String(row.current_arc_title||''),
+   memoryNote:String(row.memory_note||''),
+   status:String(row.status||'in_progress'),
+   updatedAt,
+   ...delta,
+  };
+ });
+ return {items};
+});
 app.get('/api/anime/:id/explain',async(req,reply)=>{
  const id=Number((req.params as any).id),anime=engine.byId.get(id),p=getProfile(req);
  if(!anime||(!p.nsfwEnabled&&isNsfwAnime(anime)))return reply.code(404).send({error:'Anime not found'});
@@ -1155,13 +1317,14 @@ app.get('/api/library',async(req)=>{const p=getProfile(req);const [h,w]=await Pr
 
 app.get('/api/library/unified',async(req)=>{
  const p=getProfile(req);
- const [h,w,yomiRows,domRows,folderRows,folderItemRows]=await Promise.all([
+ const [h,w,yomiRows,domRows,folderRows,folderItemRows,progressRows]=await Promise.all([
   history(p.id),
   db.query('SELECT anime_id FROM watchlist WHERE profile_id=$1',[p.id]),
   db.query('SELECT yomi_id,action,format,title,genres,themes,image_url,created_at FROM musubi_yomi_feedback WHERE profile_id=$1 ORDER BY id ASC',[p.id]),
   db.query('SELECT domain,item_id,action,title,tags,meta,created_at FROM musubi_domain_feedback WHERE profile_id=$1 ORDER BY id ASC',[p.id]),
   db.query('SELECT id,domain,name,category,color,position,created_at FROM user_library_folders WHERE profile_id=$1 ORDER BY position ASC, created_at ASC',[p.id]),
   db.query('SELECT fi.folder_id,fi.item_id,fi.title,fi.subtitle,fi.image_url,fi.meta,fi.position FROM user_library_folder_items fi JOIN user_library_folders f ON f.id=fi.folder_id WHERE f.profile_id=$1 ORDER BY fi.position ASC, fi.added_at ASC',[p.id]),
+  db.query('SELECT media_type,external_id,title,image_url,current_unit,total_units,current_arc_title,memory_note,status,updated_at FROM user_media_progress WHERE profile_id=$1 ORDER BY updated_at DESC LIMIT 200',[p.id]),
  ]);
 
  // 1. Anime
@@ -1217,13 +1380,34 @@ app.get('/api/library/unified',async(req)=>{
   items:itemsByFolder.get(String(f.id))??[]
  }));
 
+ const progressMap:Record<string,{currentUnit:number|null;totalUnits:number|null;currentArcTitle:string;memoryNote:string;status:string;updatedAt:string;newUnitsAvailable:number;daysSinceUpdate:number;isLapsed:boolean}>={};
+ for(const pr of progressRows.rows){
+  const mType=String(pr.media_type);
+  const extId=Number(pr.external_id);
+  const aObj=mType==='anime'?engine.byId.get(extId):undefined;
+  const totUnits=aObj?.episodes??(pr.total_units!==null?Number(pr.total_units):null);
+  const curUnit=pr.current_unit!==null?Number(pr.current_unit):null;
+  const upd=new Date(pr.updated_at).toISOString();
+  const delta=computeCatchUpDelta({currentUnit:curUnit,totalUnits:totUnits,updatedAt:upd});
+  progressMap[`${mType}:${extId}`]={
+   currentUnit:curUnit,
+   totalUnits:totUnits,
+   currentArcTitle:String(pr.current_arc_title||''),
+   memoryNote:String(pr.memory_note||''),
+   status:String(pr.status||'in_progress'),
+   updatedAt:upd,
+   ...delta,
+  };
+ }
+
  return {
   anime:{liked:animeByAction('like'),watched:animeByAction('watched'),passed:animeByAction('pass'),watchlist:w.rows.map(x=>engine.byId.get(x.anime_id)).filter(allowAnime)},
   yomi:{want:yomiList('want'),read:yomiList('read'),pass:yomiList('pass')},
   play:{saved:[...byDom.play.values()].filter(r=>r.action!=='pass').map(mapPlay),pass:[...byDom.play.values()].filter(r=>r.action==='pass').map(mapPlay)},
   tabi:{saved:[...byDom.tabi.values()].filter(r=>r.action!=='pass').map(mapTabi),pass:[...byDom.tabi.values()].filter(r=>r.action==='pass').map(mapTabi)},
   oto:{liked:[...byDom.oto.values()].filter(r=>r.action!=='pass').map(mapOto),pass:[...byDom.oto.values()].filter(r=>r.action==='pass').map(mapOto)},
-  folders
+  folders,
+  progressMap
  };
 });
 

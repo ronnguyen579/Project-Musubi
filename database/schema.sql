@@ -280,3 +280,45 @@ CREATE TABLE IF NOT EXISTS media_characters_cache (
  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  PRIMARY KEY (media_type, external_id)
 );
+
+CREATE TABLE IF NOT EXISTS media_story_arcs_cache (
+ media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')),
+ external_id INTEGER NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ source TEXT NOT NULL DEFAULT 'none',
+ source_url TEXT NOT NULL DEFAULT '',
+ arcs JSONB NOT NULL DEFAULT '[]'::jsonb,
+ fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY (media_type, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS media_story_arcs_community (
+ id BIGSERIAL PRIMARY KEY,
+ profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')),
+ external_id INTEGER NOT NULL,
+ arc_order INTEGER NOT NULL DEFAULT 1,
+ arc_title TEXT NOT NULL,
+ range_label TEXT NOT NULL DEFAULT '',
+ premise TEXT NOT NULL DEFAULT '',
+ recap_summary TEXT NOT NULL,
+ author_name TEXT NOT NULL DEFAULT 'Reader',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS media_story_arcs_comm_idx ON media_story_arcs_community(media_type, external_id, arc_order ASC, id ASC);
+
+CREATE TABLE IF NOT EXISTS user_media_progress (
+ profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+ media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')),
+ external_id INTEGER NOT NULL,
+ title TEXT NOT NULL DEFAULT '',
+ image_url TEXT NOT NULL DEFAULT '',
+ current_unit INTEGER,
+ total_units INTEGER,
+ current_arc_title TEXT NOT NULL DEFAULT '',
+ memory_note TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress','on_hold','completed','dropped')),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY (profile_id, media_type, external_id)
+);
+CREATE INDEX IF NOT EXISTS user_media_progress_profile_idx ON user_media_progress(profile_id, updated_at DESC);

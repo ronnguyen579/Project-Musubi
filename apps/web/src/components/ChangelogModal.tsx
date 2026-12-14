@@ -17,6 +17,25 @@ interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: 'v1.2.0',
+    date: '14/12/2026',
+    tag: 'feature',
+    titleVi: 'Lapsed Catch-Up: Tóm tắt chia theo Story Arc, Điểm neo trí nhớ & Bộ lọc Manhwa/Manhua',
+    titleEn: 'Lapsed Catch-Up: Arc-by-Arc Recaps, Memory Anchor Checkpoints & Manhwa/Manhua Support',
+    itemsVi: [
+      'Bổ sung mục "Tiến độ & Tóm tắt theo Arc (Lapsed Catch-Up)" trong hồ sơ Anime, YomiMatch và My Library: tự động kéo & cache Story Arc từ Wiki kết hợp đóng góp cộng đồng, hiển thị bối cảnh mở đầu không spoil và ẩn kín phần tóm tắt diễn biến theo từng Arc để bấm mở khi cần.',
+      'Thêm "Điểm neo trí nhớ (Memory Anchor)" lưu số chương/tập đang dừng, Arc hiện tại, trạng thái (Đang theo dõi / Tạm nghỉ / Hoàn thành / Drop) và ghi chú 1 dòng, tự động tính số chương/tập mới ra kể từ lần đọc cuối.',
+      'Thêm dải "Lapsed Catch-Up · Đọc & Xem tiếp" và badge tiến độ ngay trong My Library cho cả Anime và Manga/Manhwa/Manhua.',
+      'Mở rộng YomiMatch với 2 lát cắt AniList chuyên biệt cho Manhwa (Hàn Quốc · KR) và Manhua (Trung Quốc · CN) cùng bộ lọc riêng (Tất cả / Manga JP / Manhwa KR / Manhua CN / Light Novel).',
+    ],
+    itemsEn: [
+      'Added "Progress & Arc-by-Arc Recap (Lapsed Catch-Up)" to Anime, YomiMatch, and My Library dossiers: auto-fetches & caches Wiki Story Arcs merged with Community Arc contributions, showing a spoiler-safe opening premise while keeping full arc summaries collapsed behind click-to-reveal.',
+      'Added "Memory Anchor Checkpoints" to track chapter/episode stopped at, current arc, status (In Progress / On-Hold / Completed / Dropped), and a quick 1-line memory note with automatic catch-up delta counts.',
+      'Added a dedicated "Lapsed Catch-Up" resume strip and progress chips directly inside My Library for both Anime and Manga/Manhwa/Manhua.',
+      'Expanded YomiMatch with dedicated Manhwa (KR) and Manhua (CN) AniList slices plus origin filter chips (All / Manga JP / Manhwa KR / Manhua CN / Light Novel).',
+    ],
+  },
+  {
     version: 'v1.1.0',
     date: '13/12/2026',
     tag: 'feature',

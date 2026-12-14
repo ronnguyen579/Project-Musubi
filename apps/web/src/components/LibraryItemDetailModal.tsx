@@ -17,6 +17,7 @@ import {
 import type { OtoTrack, TabiSpot } from '@animatch/shared';
 import { InlineConceptProgress } from './ConceptProgressBar';
 import { MediaCharactersSection } from './MediaCharactersSection';
+import { MediaStoryArcsSection } from './MediaStoryArcsSection';
 
 type YomiDetailItem = {
   id: number;
@@ -258,6 +259,15 @@ export function LibraryItemDetailModal({
               </section>
               <section>
                 <MediaCharactersSection mediaType="manga" externalId={yomiItem.id} synopsis={yomiItem.synopsis || ''} />
+              </section>
+              <section>
+                <MediaStoryArcsSection
+                  mediaType="manga"
+                  externalId={yomiItem.id}
+                  title={yomiItem.title}
+                  imageUrl={yomiItem.imageUrl || ''}
+                  totalUnits={yomiItem.chapters ?? null}
+                />
               </section>
             </div>
           </>

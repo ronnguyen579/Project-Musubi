@@ -463,7 +463,14 @@ function mapAniListNode(
 ): YomiItem | null {
  const id = Number(m?.id);
  if (!Number.isInteger(id) || id <= 0) return null;
- const { format, label } = normalizeYomiFormat(m?.format);
+ const { format, label: baseLabel } = normalizeYomiFormat(m?.format);
+ const country = typeof m?.countryOfOrigin === 'string' ? m.countryOfOrigin.toUpperCase() : undefined;
+ const label =
+  format === 'MANGA' && country === 'KR'
+   ? 'Manhwa (KR)'
+   : format === 'MANGA' && (country === 'CN' || country === 'TW')
+   ? 'Manhua (CN)'
+   : baseLabel;
  const genres = Array.isArray(m?.genres) ? m.genres.filter((x: unknown): x is string => typeof x === 'string') : [];
  const themes = Array.isArray(m?.tags)
   ? m.tags
@@ -486,6 +493,7 @@ function mapAniListNode(
   titleNative: String(m?.title?.native || ''),
   format,
   formatLabel: label,
+  countryOfOrigin: country,
   status: normalizeStatus(m?.status),
   chapters: Number.isInteger(m?.chapters) ? m.chapters : null,
   volumes: Number.isInteger(m?.volumes) ? m.volumes : null,
@@ -884,7 +892,7 @@ export function buildOfflineYomiFallback(input: YomiSeedInput, warning: string):
 }
 
 const MANGA_FIELDS_CORE = `
- id idMal type format status chapters volumes averageScore popularity siteUrl isAdult
+ id idMal type format countryOfOrigin status chapters volumes averageScore popularity siteUrl isAdult
  startDate { year }
  title { romaji english native }
  genres
@@ -1081,6 +1089,16 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
      ${MANGA_FIELDS_CORE}
     }
    }
+   manhwa: Page(page: 1, perPage: 25) {
+    media(type: MANGA, format_in: [MANGA], countryOfOrigin: KR, genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [POPULARITY_DESC, SCORE_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
+   manhua: Page(page: 1, perPage: 20) {
+    media(type: MANGA, format_in: [MANGA], countryOfOrigin: CN, genre_in: $genres, id_not_in: $excludeIds, isAdult: $isAdult, sort: [POPULARITY_DESC, SCORE_DESC]) {
+     ${MANGA_FIELDS_CORE}
+    }
+   }
   }`;
   const themeQuery = `query ($tags: [String], $isAdult: Boolean, $excludeIds: [Int]) {
    tagManga: Page(page: 1, perPage: 35) {
@@ -1245,6 +1263,8 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
    ...(Array.isArray(themeData?.tagManga?.media) ? themeData.tagManga.media : []),
    ...(Array.isArray(themeData?.tagNovels?.media) ? themeData.tagNovels.media : []),
    ...(Array.isArray(deepData?.mangaP2?.media) ? deepData.mangaP2.media : []),
+   ...(Array.isArray(deepData?.manhwa?.media) ? deepData.manhwa.media : []),
+   ...(Array.isArray(deepData?.manhua?.media) ? deepData.manhua.media : []),
    ...(Array.isArray(deepData?.novelsP2?.media) ? deepData.novelsP2.media : []),
    ...(Array.isArray(deepData?.oneShots?.media) ? deepData.oneShots.media : []),
   ];
@@ -1292,7 +1312,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
 
   const basePayload = {
    adaptations: mergedAdaptations.slice(0, 40),
-   coldStart: mergedCold.slice(0, 220),
+   coldStart: mergedCold.slice(0, 260),
   };
 
   if (db && (relData !== null || seedIds.length === 0) && (basePayload.adaptations.length > 0 || basePayload.coldStart.length > 0)) {
