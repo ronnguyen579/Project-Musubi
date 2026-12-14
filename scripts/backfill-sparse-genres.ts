@@ -160,14 +160,14 @@ const buildAiredFrom = (d?: { year?: number | null; month?: number | null; day?:
 };
 
 const ANILIST_QUERY = `
-query ($page: Int, $perPage: Int, $tagIn: [String], $genreIn: [String], $seasonYearGreater: Int, $isAdult: Boolean) {
+query ($page: Int, $perPage: Int, $tagIn: [String], $genreIn: [String], $startDateGreater: FuzzyDateInt, $isAdult: Boolean) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { hasNextPage }
     media(
       type: ANIME
       tag_in: $tagIn
       genre_in: $genreIn
-      seasonYear_greater: $seasonYearGreater
+      startDate_greater: $startDateGreater
       isAdult: $isAdult
       format_not_in: [MUSIC]
       sort: [POPULARITY_DESC, SCORE_DESC]
@@ -215,7 +215,10 @@ async function queryAniList(variables: Record<string, unknown>, attempt = 0): Pr
     await sleep(retryAfter * 1000);
     return queryAniList(variables, attempt + 1);
   }
-  if (!res.ok) throw new Error(`AniList HTTP ${res.status}`);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`AniList HTTP ${res.status}${errText ? `: ${errText.slice(0, 180)}` : ''}`);
+  }
   const json = (await res.json()) as { data?: any; errors?: Array<{ message?: string }> };
   if (!json.data) throw new Error(json.errors?.[0]?.message || 'Empty AniList payload');
   return json.data;
@@ -223,13 +226,24 @@ async function queryAniList(variables: Record<string, unknown>, attempt = 0): Pr
 
 async function queryJikanGenrePage(jikanGenreId: number, page: number, attempt = 0): Promise<any> {
   const url = `${JIKAN_ENDPOINT}/anime?genres=${jikanGenreId}&order_by=members&sort=desc&limit=25&page=${page}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (res.status === 429 && attempt < 3) {
-    await sleep(2500 * (attempt + 1));
-    return queryJikanGenrePage(jikanGenreId, page, attempt + 1);
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json', 'User-Agent': 'ProjectMusubi/1.2' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (res.status === 429 && attempt < 3) {
+      await sleep(2500 * (attempt + 1));
+      return queryJikanGenrePage(jikanGenreId, page, attempt + 1);
+    }
+    if (!res.ok) throw new Error(`Jikan HTTP ${res.status}`);
+    return res.json();
+  } catch (e) {
+    if (attempt < 2) {
+      await sleep(1500 * (attempt + 1));
+      return queryJikanGenrePage(jikanGenreId, page, attempt + 1);
+    }
+    throw e;
   }
-  if (!res.ok) throw new Error(`Jikan HTTP ${res.status}`);
-  return res.json();
 }
 
 function normalizeAniListMedia(m: any, forcedTarget?: SparseTarget): NormalizedCandidate | null {
@@ -485,7 +499,7 @@ async function main() {
     if (opts.includeRecent) {
       for (let page = 1; page <= 4; page++) {
         try {
-          const data = await queryAniList({ page, perPage: 50, seasonYearGreater: 2023 });
+          const data = await queryAniList({ page, perPage: 50, startDateGreater: 20231231 });
           const items = Array.isArray(data?.Page?.media) ? data.Page.media : [];
           for (const m of items) {
             const cand = normalizeAniListMedia(m);
