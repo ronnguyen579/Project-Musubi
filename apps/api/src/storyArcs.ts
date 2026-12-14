@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 8;
+const STORY_ARCS_CACHE_VERSION = 9;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -291,7 +291,8 @@ export function extractArcsFromFandomExtract(
 
   const pushArc = (rawTitle: string, rawBody: string) => {
     const cleanTitle = cleanWikiText(rawTitle)
-      .replace(/^\d+\.\s*/, '')
+      .replace(/^TOC\s+/i, '')
+      .replace(/^\d+(?:\.\d+)*\.?\s*/, '')
       .replace(/\s*\((?:ch|ep|vol|chapter|episode|volume)[^)]*\)/gi, '')
       .trim();
     if (isNonArcHeading(cleanTitle)) return;
@@ -320,12 +321,20 @@ export function extractArcsFromFandomExtract(
 
   for (const sec of sections) {
     const lower = sec.title.toLowerCase();
-    if (/^(plot|story|story arcs|list of story arcs|list of arcs|synopsis|sagas|arcs|seasons|canon arcs|anime arcs|manga arcs)$/i.test(lower)) {
-      // Parse bullet lists or table rows (e.g. "* Romance Dawn Arc (Chapters 1–7)" or "* Land of Waves | Ch. 9–33")
+    if (/^(plot|story|story arcs|list of story arcs|list of arcs|series guide|synopsis|sagas|arcs|seasons|canon arcs|anime arcs|manga arcs)$/i.test(lower)) {
+      // Parse bullet lists, TOC entries, or table rows (e.g. "* Romance Dawn Arc (Ch. 1–7)", "* TOC 1.1 ...", or "* Name | Ch. 9–33")
       for (const rawLine of sec.body) {
         if (arcs.length >= MAX_ARCS) return arcs;
         const cleanLine = rawLine.replace(/^[*\-•]\s*/, '').trim();
         if (!cleanLine || cleanLine.length < 4) continue;
+
+        // 0) Explicit TOC entry extracted from Fandom Table of Contents ("TOC 1.1 Arc Name (Ch. 1-10)")
+        if (/^TOC\s+/i.test(cleanLine)) {
+          const tocText = cleanLine.replace(/^TOC\s+/i, '').trim();
+          // Skip top-level TOC "1 Contents" / "2 Season 1" if sub-items exist, or let pushArc filter via isNonArcHeading
+          pushArc(tocText, tocText);
+          continue;
+        }
 
         // 1) Table row format converted with " | ": "Arc Name | Ch. 1–10 | Ep. 1–5 | optional summary"
         if (cleanLine.includes(' | ')) {
@@ -440,9 +449,21 @@ export function buildFandomSlugCandidates(titles: string[]): string[] {
   return slugs.slice(0, 10);
 }
 
-/** Convert Fandom HTML (action=parse fallback) into MediaWiki heading-delimited plain text + pipe-delimited table rows. */
-function fandomHtmlToExtractText(html: string): string {
-  return html
+/** Convert Fandom HTML (action=parse fallback) into MediaWiki heading-delimited plain text + TOC + pipe-delimited table rows. */
+export function fandomHtmlToExtractText(html: string): string {
+  // Capture Fandom Table of Contents items before stripping tags so TOC-only pages (like Series_Guide) still parse cleanly
+  const tocEntries: string[] = [];
+  const tocBlock = html.match(/<div[^>]+id=["']toc["'][^>]*>([\s\S]*?)<\/div>\s*<\/div>|<div[^>]+id=["']toc["'][^>]*>[\s\S]*?<\/ul>\s*<\/div>/i);
+  if (tocBlock) {
+    const liRe = /<li[^>]*class=["'][^"']*toclevel-(\d+)[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = liRe.exec(tocBlock[0])) !== null) {
+      const txt = cleanWikiText(m[2]);
+      if (txt && txt.length >= 3) tocEntries.push(`* TOC ${txt}`);
+    }
+  }
+
+  const bodyText = html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<h([2-4])[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => {
@@ -464,6 +485,8 @@ function fandomHtmlToExtractText(html: string): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  return tocEntries.length > 0 ? `== Story Arcs ==\n${tocEntries.join('\n')}\n\n${bodyText}` : bodyText;
 }
 
 /** Fetch Story Arcs purely from Fandom Wiki (MediaWiki API, free, no key). */
@@ -479,7 +502,7 @@ async function fetchFandomArcs(
     const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const apiBase = `https://${slug}.fandom.com/api.php`;
-      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
+      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Series_Guide|Series_guide|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
       const res = await fetch(qUrl, {
         signal: ctrl.signal,
         headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
