@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 6;
+const STORY_ARCS_CACHE_VERSION = 7;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -191,11 +191,19 @@ export function cleanWikiText(raw: string): string {
     .trim();
 }
 
-/** Reject structural/meta headings ("Season 1", "Part 2", "Characters", "Trivia") that are NOT story arcs. */
+/** Reject Chapter/Episode list or single-chapter wiki pages (too granular & noisy for Arc recaps). */
+export function isChapterOrEpisodePage(titleOrUrl: string): boolean {
+  return /(?:\/|_|\b)(?:chapters?|episodes?|list[_\s]+of[_\s]+(?:chapters?|episodes?))(?:[_\s:#\/-]|\b|\d)/i.test(
+    titleOrUrl
+  );
+}
+
+/** Reject structural/meta headings ("Season 1", "Part 2", "Characters", "Chapter 1") that are NOT story arcs. */
 export function isNonArcHeading(title: string): boolean {
   const lower = title.toLowerCase().trim();
   if (!lower || lower.length < 3 || lower.length > 100) return true;
   if (SKIP_SECTION_TITLES.has(lower)) return true;
+  if (isChapterOrEpisodePage(lower)) return true;
   if (
     /^(?:season|part|cour|act|book|volume|vol\.?|chapter|ch\.?|episode|ep\.?|arc|arcs|story|plot|synopsis|sagas?|canon|filler|sub-?arcs?|major\s+arcs?|minor\s+arcs?|#)\s*(?:\d+|[ivxlcdm]+)?$/i.test(
       lower
@@ -471,7 +479,7 @@ async function fetchFandomArcs(
     const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const apiBase = `https://${slug}.fandom.com/api.php`;
-      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|Series_Guide|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
+      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
       const res = await fetch(qUrl, {
         signal: ctrl.signal,
         headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
@@ -491,7 +499,9 @@ async function fetchFandomArcs(
         });
         if (sRes.ok) {
           const sJson = (await sRes.json()) as { query?: { search?: Array<{ pageid: number; title: string }> } };
-          const hit = (sJson?.query?.search ?? []).find((h) => /\b(arc|saga|story)\b/i.test(h.title));
+          const hit = (sJson?.query?.search ?? []).find(
+            (h) => /\b(arc|saga|story)\b/i.test(h.title) && !isChapterOrEpisodePage(h.title)
+          );
           if (hit) {
             const exUrl = `${apiBase}?action=query&pageids=${hit.pageid}&prop=extracts|info&inprop=url&explaintext=1&format=json`;
             const exRes = await fetch(exUrl, {
@@ -527,11 +537,21 @@ async function fetchFandomArcs(
           };
           const redirectMap = new Map<string, string>();
           for (const rd of subJson?.query?.redirects ?? []) {
-            redirectMap.set(rd.from.toLowerCase(), rd.to.toLowerCase());
+            if (!isChapterOrEpisodePage(rd.to)) {
+              redirectMap.set(rd.from.toLowerCase(), rd.to.toLowerCase());
+            }
           }
           const byTitle = new Map<string, { extract: string; url?: string }>();
           for (const p of Object.values(subJson?.query?.pages ?? {})) {
-            if (p && !p.missing && p.title && p.extract && p.extract.trim().length >= 35) {
+            if (
+              p &&
+              !p.missing &&
+              p.title &&
+              !isChapterOrEpisodePage(p.title) &&
+              !(p.fullurl && isChapterOrEpisodePage(p.fullurl)) &&
+              p.extract &&
+              p.extract.trim().length >= 35
+            ) {
               byTitle.set(p.title.toLowerCase(), { extract: p.extract, url: p.fullurl });
             }
           }
