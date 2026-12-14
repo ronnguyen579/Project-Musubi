@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 7;
+const STORY_ARCS_CACHE_VERSION = 8;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -488,92 +488,7 @@ async function fetchFandomArcs(
       const json = (await res.json()) as {
         query?: { pages?: Record<string, { pageid?: number; title?: string; fullurl?: string; extract?: string; missing?: string }> };
       };
-      let pages = Object.values(json?.query?.pages ?? {}).filter((p) => p && !p.missing && p.pageid);
-
-      // If exact Story_Arcs page names don't exist on this wiki, search inside this Fandom wiki for "Story Arcs"
-      if (pages.length === 0) {
-        const sUrl = `${apiBase}?action=query&list=search&srsearch=Story+Arcs&srlimit=3&format=json`;
-        const sRes = await fetch(sUrl, {
-          signal: ctrl.signal,
-          headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
-        });
-        if (sRes.ok) {
-          const sJson = (await sRes.json()) as { query?: { search?: Array<{ pageid: number; title: string }> } };
-          const hit = (sJson?.query?.search ?? []).find(
-            (h) => /\b(arc|saga|story)\b/i.test(h.title) && !isChapterOrEpisodePage(h.title)
-          );
-          if (hit) {
-            const exUrl = `${apiBase}?action=query&pageids=${hit.pageid}&prop=extracts|info&inprop=url&explaintext=1&format=json`;
-            const exRes = await fetch(exUrl, {
-              signal: ctrl.signal,
-              headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
-            });
-            if (exRes.ok) {
-              const exJson = (await exRes.json()) as {
-                query?: { pages?: Record<string, { pageid?: number; title?: string; fullurl?: string; extract?: string }> };
-              };
-              pages = Object.values(exJson?.query?.pages ?? {}).filter((p) => p && p.pageid);
-            }
-          }
-        }
-      }
-
-      const enrichArcSummariesFromSubpages = async (arcs: StoryArcEntry[]): Promise<StoryArcEntry[]> => {
-        const missing = arcs.filter((a) => !a.recapSummary.trim()).slice(0, 16);
-        if (missing.length === 0) return arcs;
-        try {
-          const titlesParam = missing.map((a) => a.title.replace(/\s+/g, '_')).join('|');
-          const subUrl = `${apiBase}?action=query&titles=${encodeURIComponent(titlesParam)}&prop=extracts|info&inprop=url&exintro=1&explaintext=1&redirects=1&format=json`;
-          const subRes = await fetch(subUrl, {
-            signal: ctrl.signal,
-            headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
-          });
-          if (!subRes.ok) return arcs;
-          const subJson = (await subRes.json()) as {
-            query?: {
-              redirects?: Array<{ from: string; to: string }>;
-              pages?: Record<string, { title?: string; fullurl?: string; extract?: string; missing?: string }>;
-            };
-          };
-          const redirectMap = new Map<string, string>();
-          for (const rd of subJson?.query?.redirects ?? []) {
-            if (!isChapterOrEpisodePage(rd.to)) {
-              redirectMap.set(rd.from.toLowerCase(), rd.to.toLowerCase());
-            }
-          }
-          const byTitle = new Map<string, { extract: string; url?: string }>();
-          for (const p of Object.values(subJson?.query?.pages ?? {})) {
-            if (
-              p &&
-              !p.missing &&
-              p.title &&
-              !isChapterOrEpisodePage(p.title) &&
-              !(p.fullurl && isChapterOrEpisodePage(p.fullurl)) &&
-              p.extract &&
-              p.extract.trim().length >= 35
-            ) {
-              byTitle.set(p.title.toLowerCase(), { extract: p.extract, url: p.fullurl });
-            }
-          }
-          return arcs.map((arc) => {
-            if (arc.recapSummary.trim()) return arc;
-            const key = arc.title.toLowerCase();
-            const resolved = redirectMap.get(key) ?? key;
-            const hit = byTitle.get(resolved) ?? byTitle.get(key);
-            if (!hit) return arc;
-            const { premise, recapSummary } = splitPremiseAndRecap(hit.extract);
-            if (recapSummary.length < 30) return arc;
-            return {
-              ...arc,
-              premise: arc.premise || premise,
-              recapSummary,
-              sourceUrl: hit.url || arc.sourceUrl,
-            };
-          });
-        } catch {
-          return arcs;
-        }
-      };
+      const pages = Object.values(json?.query?.pages ?? {}).filter((p) => p && !p.missing && p.pageid);
 
       for (const page of pages) {
         const pageUrl =
@@ -581,9 +496,9 @@ async function fetchFandomArcs(
           `https://${slug}.fandom.com/wiki/${encodeURIComponent(String(page.title || 'Story_Arcs').replace(/\s+/g, '_'))}`;
         if (page.extract && page.extract.trim().length >= 80) {
           const arcs = extractArcsFromFandomExtract(page.extract, mediaType, pageUrl);
-          if (arcs.length > 0) return { arcs: await enrichArcSummariesFromSubpages(arcs), sourceUrl: pageUrl };
+          if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
         }
-        // Fallback: parse HTML if Fandom's TextExtracts returns empty on tables/templates
+        // Fallback: parse HTML of this exact qUrl page if Fandom's TextExtracts returns empty on tables/templates
         const pUrl = `${apiBase}?action=parse&page=${encodeURIComponent(String(page.title || 'Story_Arcs'))}&prop=text&format=json`;
         const pRes = await fetch(pUrl, {
           signal: ctrl.signal,
@@ -595,7 +510,7 @@ async function fetchFandomArcs(
           if (rawHtml.length > 100) {
             const plain = fandomHtmlToExtractText(rawHtml);
             const arcs = extractArcsFromFandomExtract(plain, mediaType, pageUrl);
-            if (arcs.length > 0) return { arcs: await enrichArcSummariesFromSubpages(arcs), sourceUrl: pageUrl };
+            if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
           }
         }
       }
