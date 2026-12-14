@@ -471,7 +471,7 @@ async function fetchFandomArcs(
     const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const apiBase = `https://${slug}.fandom.com/api.php`;
-      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
+      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|Series_Guide|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
       const res = await fetch(qUrl, {
         signal: ctrl.signal,
         headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
