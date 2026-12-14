@@ -146,7 +146,8 @@ await db.query("CREATE TABLE IF NOT EXISTS external_watched (profile_id UUID NOT
 await db.query("CREATE TABLE IF NOT EXISTS anime_media_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS anime_reviews_cache (anime_id INTEGER PRIMARY KEY REFERENCES anime(id) ON DELETE CASCADE, reviews JSONB NOT NULL DEFAULT '[]'::jsonb, source TEXT NOT NULL DEFAULT 'AniList', fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS media_characters_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, payload JSONB NOT NULL DEFAULT '{}'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
-await db.query("CREATE TABLE IF NOT EXISTS media_story_arcs_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'none', source_url TEXT NOT NULL DEFAULT '', arcs JSONB NOT NULL DEFAULT '[]'::jsonb, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
+await db.query("CREATE TABLE IF NOT EXISTS media_story_arcs_cache (media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'none', source_url TEXT NOT NULL DEFAULT '', arcs JSONB NOT NULL DEFAULT '[]'::jsonb, cache_ver INTEGER NOT NULL DEFAULT 2, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (media_type, external_id))");
+await db.query("ALTER TABLE IF EXISTS media_story_arcs_cache ADD COLUMN IF NOT EXISTS cache_ver INTEGER NOT NULL DEFAULT 1");
 await db.query("CREATE TABLE IF NOT EXISTS media_story_arcs_community (id BIGSERIAL PRIMARY KEY, profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, arc_order INTEGER NOT NULL DEFAULT 1, arc_title TEXT NOT NULL, range_label TEXT NOT NULL DEFAULT '', premise TEXT NOT NULL DEFAULT '', recap_summary TEXT NOT NULL, author_name TEXT NOT NULL DEFAULT 'Reader', created_at TIMESTAMPTZ NOT NULL DEFAULT now())");
 await db.query("CREATE TABLE IF NOT EXISTS user_media_progress (profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, media_type TEXT NOT NULL CHECK (media_type IN ('anime','manga')), external_id INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', current_unit INTEGER, total_units INTEGER, current_arc_title TEXT NOT NULL DEFAULT '', memory_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'in_progress' CHECK (status IN ('in_progress','on_hold','completed','dropped')), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (profile_id, media_type, external_id))");
 await db.query("CREATE TABLE IF NOT EXISTS musubi_yomi_cache (cache_key TEXT PRIMARY KEY, payload JSONB NOT NULL, fetched_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -887,11 +888,13 @@ app.get('/api/media/:mediaType/:id/arcs',async(req,reply)=>{
  if(!Number.isInteger(id)||id<=0)return reply.code(400).send({error:'Invalid media ID'});
  const p=getProfile(req);
  let title=typeof (req.query as any)?.title==='string'?String((req.query as any).title).trim().slice(0,180):'';
+ let altTitle='';
  let totalUnits:number|null=null;
  if(mediaType==='anime'){
   const a=engine.byId.get(id);
   if(a){
    if(!title)title=a.titleEnglish||a.title;
+   altTitle=a.title!==title?a.title:(a.titleEnglish||'');
    totalUnits=a.episodes??null;
   }
  }else{
@@ -899,10 +902,11 @@ app.get('/api/media/:mediaType/:id/arcs',async(req,reply)=>{
   const payload=cachedYomi.rows[0]?.payload;
   if(payload){
    if(!title&&payload.title)title=String(payload.title);
+   if(payload.titleNative)altTitle=String(payload.titleNative);
    if(Number.isInteger(payload.chapters))totalUnits=Number(payload.chapters);
   }
  }
- return fetchMediaStoryArcs(db,{mediaType,externalId:id,title,profileId:p.id,totalUnits});
+ return fetchMediaStoryArcs(db,{mediaType,externalId:id,title,altTitle,profileId:p.id,totalUnits});
 });
 
 app.post('/api/media/:mediaType/:id/arcs',async(req,reply)=>{

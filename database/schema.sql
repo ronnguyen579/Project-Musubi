@@ -288,9 +288,11 @@ CREATE TABLE IF NOT EXISTS media_story_arcs_cache (
  source TEXT NOT NULL DEFAULT 'none',
  source_url TEXT NOT NULL DEFAULT '',
  arcs JSONB NOT NULL DEFAULT '[]'::jsonb,
+ cache_ver INTEGER NOT NULL DEFAULT 2,
  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  PRIMARY KEY (media_type, external_id)
 );
+ALTER TABLE media_story_arcs_cache ADD COLUMN IF NOT EXISTS cache_ver INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS media_story_arcs_community (
  id BIGSERIAL PRIMARY KEY,

@@ -4,6 +4,8 @@ import {
   computeCatchUpDelta,
   extractArcsFromWikiExtract,
   extractRangeLabel,
+  isWikipediaTitleMatch,
+  normalizeBaseTitle,
   splitPremiseAndRecap,
 } from '../apps/api/src/storyArcs.ts';
 
@@ -65,4 +67,26 @@ test('computeCatchUpDelta calculates new units and lapsed status accurately', ()
   assert.equal(fresh.newUnitsAvailable, 0);
   assert.equal(fresh.daysSinceUpdate, 1);
   assert.equal(fresh.isLapsed, false);
+});
+
+
+test('normalizeBaseTitle and isWikipediaTitleMatch reject unrelated Wikipedia articles', () => {
+  assert.equal(normalizeBaseTitle('Attack on Titan Season 3 Part 2'), 'Attack on Titan');
+  assert.equal(isWikipediaTitleMatch(['Classroom of the Elite'], 'Classroom of the Elite'), true);
+  assert.equal(isWikipediaTitleMatch(['Classroom of the Elite'], 'List of One Piece chapters'), false);
+  assert.equal(isWikipediaTitleMatch(['Monster'], 'Monster Energy'), false);
+});
+
+test('extractArcsFromWikiExtract parses Fandom bullet-list Story Arcs pages', () => {
+  const fandomExtract = `
+== Story Arcs ==
+* Romance Dawn Arc (Chapters 1–7): Monkey D. Luffy sets sail from Foosha Village to become King of the Pirates and recruits Roronoa Zoro.
+* Arlong Park Arc (Chapters 69–95): The Straw Hat Pirates travel to Cocoyashi Village to free Nami from the tyranny of the fish-man Arlong.
+`;
+  const arcs = extractArcsFromWikiExtract(fandomExtract, 'manga', 'fandom', 'https://onepiece.fandom.com/wiki/Story_Arcs');
+  assert.equal(arcs.length, 2);
+  assert.equal(arcs[0].title, 'Romance Dawn Arc');
+  assert.equal(arcs[0].rangeLabel, 'Ch. 1–7');
+  assert.equal(arcs[1].title, 'Arlong Park Arc');
+  assert.equal(arcs[1].source, 'fandom');
 });
