@@ -235,6 +235,7 @@ export function MediaStoryArcsSection({
           <h2>
             <BookOpen size={17} strokeWidth={1.6} style={{ verticalAlign: 'middle', marginRight: 7 }} />
             Tiến độ &amp; Tóm tắt theo Arc (Lapsed Catch-Up)
+            {data && data.arcs.length > 0 ? ` · ${data.arcs.length} Arc` : ''}
           </h2>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
             Lưu mốc dừng + ghi chú trí nhớ để khi quay lại không bị quên cốt truyện. Tóm tắt mỗi Arc được <strong>đóng mặc định</strong> để bạn chỉ mở đúng khúc mình đã đọc qua.
@@ -447,22 +448,33 @@ export function MediaStoryArcsSection({
                 )}
 
                 <div className="arc-reveal-row">
-                  <button
-                    type="button"
-                    className={'arc-reveal-btn ' + (isOpen ? 'open' : '')}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleArcReveal(arc.id)}
-                  >
-                    {isOpen ? <EyeOff size={13} strokeWidth={1.6} /> : <Eye size={13} strokeWidth={1.6} />}
-                    <span>
-                      {isOpen
-                        ? 'Ẩn tóm tắt diễn biến Arc'
-                        : isAheadOfCheckpoint
-                        ? 'Mở tóm tắt Arc (Cẩn thận: Arc này nằm sau mốc đọc của bạn)'
-                        : 'Xem tóm tắt diễn biến Arc (Có tiết lộ nội dung Arc này)'}
+                  {arc.recapSummary.trim() ? (
+                    <button
+                      type="button"
+                      className={'arc-reveal-btn ' + (isOpen ? 'open' : '')}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleArcReveal(arc.id)}
+                    >
+                      {isOpen ? <EyeOff size={13} strokeWidth={1.6} /> : <Eye size={13} strokeWidth={1.6} />}
+                      <span>
+                        {isOpen
+                          ? 'Ẩn tóm tắt diễn biến Arc'
+                          : isAheadOfCheckpoint
+                          ? 'Mở tóm tắt Arc (Cẩn thận: Arc này nằm sau mốc đọc của bạn)'
+                          : 'Xem tóm tắt diễn biến Arc (Có tiết lộ nội dung Arc này)'}
+                      </span>
+                      {isOpen ? <ChevronUp size={13} strokeWidth={1.6} /> : <ChevronDown size={13} strokeWidth={1.6} />}
+                    </button>
+                  ) : (
+                    <span className="muted" style={{ fontSize: 11.5 }}>
+                      Chỉ hiển thị tên Arc &amp; mốc chương ·{' '}
+                      {arc.sourceUrl && (
+                        <a href={arc.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-link">
+                          Xem trên Fandom <ExternalLink size={10} strokeWidth={1.6} />
+                        </a>
+                      )}
                     </span>
-                    {isOpen ? <ChevronUp size={13} strokeWidth={1.6} /> : <ChevronDown size={13} strokeWidth={1.6} />}
-                  </button>
+                  )}
                   <span className="mono muted" style={{ fontSize: 10 }}>
                     {arc.source === 'community' ? `Community · ${arc.author || 'Reader'}` : arc.source.toUpperCase()}
                   </span>
