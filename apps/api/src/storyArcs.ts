@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 5;
+const STORY_ARCS_CACHE_VERSION = 6;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -173,13 +173,14 @@ export function normalizeBaseTitle(raw: string): string {
     .trim();
 }
 
-/** Clean raw MediaWiki markup or HTML fragments into crisp plain text. */
+/** Clean raw MediaWiki markup, `[edit]` / `[ ]` markers, or HTML fragments into crisp plain text. */
 export function cleanWikiText(raw: string): string {
   return raw
     .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\{\{[^{}]*\}\}/g, ' ')
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, '$1')
+    .replace(/\[\s*(?:edit|edit source|sửa|source)?\s*\]/gi, ' ')
     .replace(/'''?/g, '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&quot;/gi, '"')
@@ -188,6 +189,29 @@ export function cleanWikiText(raw: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Reject structural/meta headings ("Season 1", "Part 2", "Characters", "Trivia") that are NOT story arcs. */
+export function isNonArcHeading(title: string): boolean {
+  const lower = title.toLowerCase().trim();
+  if (!lower || lower.length < 3 || lower.length > 100) return true;
+  if (SKIP_SECTION_TITLES.has(lower)) return true;
+  if (
+    /^(?:season|part|cour|act|book|volume|vol\.?|chapter|ch\.?|episode|ep\.?|arc|arcs|story|plot|synopsis|sagas?|canon|filler|sub-?arcs?|major\s+arcs?|minor\s+arcs?|#)\s*(?:\d+|[ivxlcdm]+)?$/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(?:characters?|cast|voice\s+actors?|staff|trivia|gallery|references|external\s+links|navigation|contents|see\s+also|merchandise|soundtrack|discography|reception|awards|adaptations?)\b/i.test(
+      lower
+    ) &&
+    !/\b(?:arc|saga)\b/i.test(lower)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /** Extract a concise chapter/episode/volume range label from a heading or opening text. */
@@ -262,14 +286,17 @@ export function extractArcsFromFandomExtract(
       .replace(/^\d+\.\s*/, '')
       .replace(/\s*\((?:ch|ep|vol|chapter|episode|volume)[^)]*\)/gi, '')
       .trim();
-    if (!cleanTitle || cleanTitle.length < 3 || cleanTitle.length > 100) return;
+    if (isNonArcHeading(cleanTitle)) return;
     const lowerTitle = cleanTitle.toLowerCase();
-    if (SKIP_SECTION_TITLES.has(lowerTitle) || /^(arc|arcs|story arcs|list of arcs|chapters?|episodes?|#)$/i.test(lowerTitle)) {
-      return;
-    }
     if (arcs.some((a) => a.title.toLowerCase() === lowerTitle)) return;
 
-    const { premise, recapSummary } = rawBody.trim().length >= 20 ? splitPremiseAndRecap(rawBody) : { premise: '', recapSummary: '' };
+    // Strip pure chapter/episode metadata before checking if real narrative content exists
+    const proseOnly = cleanWikiText(rawBody)
+      .replace(/\b(?:chapters?|ch\.?|episodes?|ep\.?|volumes?|vol\.?)\s*:?\s*\d+(?:\s*[–\-~to]+\s*\d+)?/gi, '')
+      .replace(/[|•·\-–—:]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const { premise, recapSummary } = proseOnly.length >= 30 ? splitPremiseAndRecap(rawBody) : { premise: '', recapSummary: '' };
     arcs.push({
       id: `fandom-${order}-${lowerTitle.replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
       order,
@@ -327,10 +354,11 @@ export function extractArcsFromFandomExtract(
     }
 
     const looksLikeArcTitle =
-      /\b(arc|saga|part|season|prologue|epilogue|tournament|invasion|academy|exam|war|rebellion|chronicle)\b/i.test(sec.title) ||
-      (sec.level >= 2 && !SKIP_SECTION_TITLES.has(lower));
+      (/\b(arc|saga|prologue|epilogue|tournament|invasion|academy|exam|war|rebellion|chronicle)\b/i.test(sec.title) ||
+        (sec.level >= 2 && !isNonArcHeading(sec.title))) &&
+      !isNonArcHeading(sec.title);
 
-    if (!looksLikeArcTitle || SKIP_SECTION_TITLES.has(lower)) continue;
+    if (!looksLikeArcTitle) continue;
 
     const rawBody = sec.body.join(' ');
     pushArc(sec.title, rawBody);
@@ -480,13 +508,60 @@ async function fetchFandomArcs(
         }
       }
 
+      const enrichArcSummariesFromSubpages = async (arcs: StoryArcEntry[]): Promise<StoryArcEntry[]> => {
+        const missing = arcs.filter((a) => !a.recapSummary.trim()).slice(0, 16);
+        if (missing.length === 0) return arcs;
+        try {
+          const titlesParam = missing.map((a) => a.title.replace(/\s+/g, '_')).join('|');
+          const subUrl = `${apiBase}?action=query&titles=${encodeURIComponent(titlesParam)}&prop=extracts|info&inprop=url&exintro=1&explaintext=1&redirects=1&format=json`;
+          const subRes = await fetch(subUrl, {
+            signal: ctrl.signal,
+            headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
+          });
+          if (!subRes.ok) return arcs;
+          const subJson = (await subRes.json()) as {
+            query?: {
+              redirects?: Array<{ from: string; to: string }>;
+              pages?: Record<string, { title?: string; fullurl?: string; extract?: string; missing?: string }>;
+            };
+          };
+          const redirectMap = new Map<string, string>();
+          for (const rd of subJson?.query?.redirects ?? []) {
+            redirectMap.set(rd.from.toLowerCase(), rd.to.toLowerCase());
+          }
+          const byTitle = new Map<string, { extract: string; url?: string }>();
+          for (const p of Object.values(subJson?.query?.pages ?? {})) {
+            if (p && !p.missing && p.title && p.extract && p.extract.trim().length >= 35) {
+              byTitle.set(p.title.toLowerCase(), { extract: p.extract, url: p.fullurl });
+            }
+          }
+          return arcs.map((arc) => {
+            if (arc.recapSummary.trim()) return arc;
+            const key = arc.title.toLowerCase();
+            const resolved = redirectMap.get(key) ?? key;
+            const hit = byTitle.get(resolved) ?? byTitle.get(key);
+            if (!hit) return arc;
+            const { premise, recapSummary } = splitPremiseAndRecap(hit.extract);
+            if (recapSummary.length < 30) return arc;
+            return {
+              ...arc,
+              premise: arc.premise || premise,
+              recapSummary,
+              sourceUrl: hit.url || arc.sourceUrl,
+            };
+          });
+        } catch {
+          return arcs;
+        }
+      };
+
       for (const page of pages) {
         const pageUrl =
           page.fullurl ||
           `https://${slug}.fandom.com/wiki/${encodeURIComponent(String(page.title || 'Story_Arcs').replace(/\s+/g, '_'))}`;
         if (page.extract && page.extract.trim().length >= 80) {
           const arcs = extractArcsFromFandomExtract(page.extract, mediaType, pageUrl);
-          if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
+          if (arcs.length > 0) return { arcs: await enrichArcSummariesFromSubpages(arcs), sourceUrl: pageUrl };
         }
         // Fallback: parse HTML if Fandom's TextExtracts returns empty on tables/templates
         const pUrl = `${apiBase}?action=parse&page=${encodeURIComponent(String(page.title || 'Story_Arcs'))}&prop=text&format=json`;
@@ -500,7 +575,7 @@ async function fetchFandomArcs(
           if (rawHtml.length > 100) {
             const plain = fandomHtmlToExtractText(rawHtml);
             const arcs = extractArcsFromFandomExtract(plain, mediaType, pageUrl);
-            if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
+            if (arcs.length > 0) return { arcs: await enrichArcSummariesFromSubpages(arcs), sourceUrl: pageUrl };
           }
         }
       }
