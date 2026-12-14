@@ -24,7 +24,7 @@ export type StoryArcItem = {
   rangeLabel: string;
   premise: string;
   recapSummary: string;
-  source: 'wikipedia' | 'fandom' | 'community';
+  source: 'fandom' | 'community';
   sourceUrl?: string;
   author?: string;
   createdAt?: string;
@@ -49,7 +49,7 @@ export type MediaProgressInfo = {
 type StoryArcsResponse = {
   mediaType: 'anime' | 'manga';
   externalId: number;
-  source: 'wikipedia' | 'fandom' | 'community' | 'none';
+  source: 'fandom' | 'community' | 'none';
   sourceUrl: string;
   arcs: StoryArcItem[];
   progress: MediaProgressInfo | null;
