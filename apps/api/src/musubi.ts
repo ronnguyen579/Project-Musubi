@@ -632,7 +632,10 @@ const OFFLINE_YOMI_FALLBACK: Array<{
 ];
 
 /** Build live Yomi Radar + Rocchio preference deltas from the user's YomiMatch swipe feedback. */
-export function buildYomiAdaptationState(feedback: YomiFeedbackRow[]): {
+export function buildYomiAdaptationState(
+ feedback: YomiFeedbackRow[],
+ formatLabelById?: Map<number, string>,
+): {
  seenIds: Set<number>;
  genreW: Map<string, number>;
  themeW: Map<string, number>;
@@ -667,7 +670,8 @@ export function buildYomiAdaptationState(feedback: YomiFeedbackRow[]): {
   const delta = fb.action === 'want' ? 1.2 : fb.action === 'read' ? 0.55 : -0.95;
   for (const g of new Set(fb.genres)) bump(genreW, gCount, g, delta);
   for (const t of new Set(fb.themes)) bump(themeW, tCount, t, delta);
-  const fLabel = fb.format === 'NOVEL' ? 'Light Novel' : 'Manga';
+  const fallbackLabel = fb.format === 'NOVEL' ? 'Light Novel' : 'Manga';
+  const fLabel = formatLabelById?.get(fb.yomiId) || fallbackLabel;
   bump(formatW, fCount, fLabel, delta * 0.8);
 
   if (fb.action === 'want' || fb.action === 'read') {
@@ -706,7 +710,7 @@ export function buildYomiAdaptationState(feedback: YomiFeedbackRow[]): {
 }
 
 function computeYomiFeedbackAffinity(
- item: Pick<YomiItem, 'genres' | 'themes' | 'format'>,
+ item: Pick<YomiItem, 'genres' | 'themes' | 'format' | 'formatLabel'>,
  state: ReturnType<typeof buildYomiAdaptationState>,
 ): number {
  if (state.stats.total === 0) return 0;
@@ -721,7 +725,7 @@ function computeYomiFeedbackAffinity(
  };
  const g = scoreMap(state.genreW, item.genres);
  const t = scoreMap(state.themeW, item.themes);
- const fLabel = item.format === 'NOVEL' ? 'Light Novel' : 'Manga';
+ const fLabel = item.formatLabel || (item.format === 'NOVEL' ? 'Light Novel' : 'Manga');
  const f = scoreMap(state.formatW, [fLabel]);
  return Math.max(-1, Math.min(1, 0.48 * g + 0.37 * t + 0.15 * f));
 }
@@ -735,7 +739,11 @@ function applyPersonalizationOverlay(
   input.allAnimeInteractions ?? [],
   input.allYomiFeedback ?? [],
  );
- const adaptState = buildYomiAdaptationState(input.userYomiFeedback ?? []);
+ const formatLabelById = new Map<number, string>();
+ for (const it of [...base.adaptations, ...base.coldStart]) {
+  if (it.formatLabel) formatLabelById.set(it.id, it.formatLabel);
+ }
+ const adaptState = buildYomiAdaptationState(input.userYomiFeedback ?? [], formatLabelById);
  const localReviews = input.localReviewsByYomi ?? new Map<number, YomiReview[]>();
 
  // Derive implicit genres/themes/formats from the user's liked anime source Manga/LN
@@ -934,9 +942,9 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
   t: input.topThemes.slice(0, 4),
   n: Boolean(input.profile.nsfwEnabled),
  });
- const poolCacheKey = `pool:${input.profile.id}:${tasteSig}`;
+ const poolCacheKey = `pool_v8:${input.profile.id}:${tasteSig}`;
  const exactCacheKey = JSON.stringify({
-  v: 7,
+  v: 8,
   s: [...seedIds].sort((a, b) => a - b),
   w: [...wantSeedIds].sort((a, b) => a - b),
   b: Math.floor(seenYomiIds.length / 10),
@@ -971,7 +979,7 @@ export async function buildYomiBridge(db: MusubiDb | null, input: YomiSeedInput)
       latestCachedPool = raw;
       const adaptationIds = new Set(raw.adaptations.map(a => a.id));
       const unseenCount = raw.coldStart.filter(c => !adaptationIds.has(c.id) && !adaptPre.seenIds.has(c.id)).length;
-      if (unseenCount >= 8) {
+      if (unseenCount >= 8 && wantSeedIds.length === 0) {
        return applyPersonalizationOverlay({ source: 'cache', warning: null, adaptations: raw.adaptations, coldStart: raw.coldStart }, input);
       }
      }
