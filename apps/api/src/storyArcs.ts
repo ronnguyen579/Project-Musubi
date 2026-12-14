@@ -9,7 +9,7 @@ export interface StoryArcEntry {
   rangeLabel: string;
   premise: string;
   recapSummary: string;
-  source: 'wikipedia' | 'fandom' | 'community';
+  source: 'fandom' | 'community';
   sourceUrl?: string;
   author?: string;
   createdAt?: string;
@@ -34,13 +34,13 @@ export interface MediaProgressRecord {
 export interface MediaStoryArcsPayload {
   mediaType: StoryArcMediaType;
   externalId: number;
-  source: 'wikipedia' | 'fandom' | 'community' | 'none';
+  source: 'fandom' | 'community' | 'none';
   sourceUrl: string;
   arcs: StoryArcEntry[];
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 2;
+const STORY_ARCS_CACHE_VERSION = 3;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -150,7 +150,7 @@ const FANDOM_SLUG_ALIASES: Array<[RegExp, string[]]> = [
   [/shangri-la frontier/i, ['shangri-la-frontier']],
 ];
 
-/** Strip season/part/sequel suffixes so franchise-level Wiki/Fandom pages match cleanly. */
+/** Strip season/part/sequel suffixes so franchise-level Fandom pages match cleanly. */
 export function normalizeBaseTitle(raw: string): string {
   return raw
     .replace(/\((?:tv|anime|manga|manhwa|novel|light novel|\d{4})\)/gi, ' ')
@@ -160,36 +160,6 @@ export function normalizeBaseTitle(raw: string): string {
     .replace(/\b(?:final season|the final chapters?)\b.*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-const cleanMatchTokens = (s: string): string[] =>
-  normalizeBaseTitle(s)
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 2 && !['the', 'and', 'for', 'with', 'from', 'into', 'anime', 'manga', 'manhwa', 'series'].includes(w));
-
-/** Strict title matcher: prevents assigning unrelated Wikipedia articles to a show. */
-export function isWikipediaTitleMatch(candidateTitles: string[], wikiPageTitle: string): boolean {
-  const normWiki = normalizeBaseTitle(wikiPageTitle).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!normWiki) return false;
-  const wikiTokens = new Set(cleanMatchTokens(wikiPageTitle));
-
-  for (const cand of candidateTitles) {
-    const normCand = normalizeBaseTitle(cand).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!normCand || normCand.length < 3) continue;
-    const candTokens = cleanMatchTokens(cand);
-    if (normWiki === normCand) return true;
-    if (candTokens.length >= 2 && (normWiki.startsWith(normCand + ' ') || normCand.startsWith(normWiki + ' '))) {
-      return true;
-    }
-    if (candTokens.length === 0) continue;
-    let hits = 0;
-    for (const t of candTokens) if (wikiTokens.has(t)) hits++;
-    const overlap = hits / candTokens.length;
-    if (candTokens.length >= 2 && overlap >= 0.75) return true;
-  }
-  return false;
 }
 
 /** Clean raw MediaWiki markup or HTML fragments into crisp plain text. */
@@ -245,13 +215,12 @@ export function splitPremiseAndRecap(rawText: string): { premise: string; recapS
 }
 
 /**
- * Parse a MediaWiki plain-text extract (headings `== Heading ==` OR structured Fandom bullet lines)
+ * Parse a Fandom MediaWiki plain-text extract (headings `== Heading ==` OR structured bullet lines)
  * into structured Story Arc cards.
  */
-export function extractArcsFromWikiExtract(
+export function extractArcsFromFandomExtract(
   extractText: string,
   mediaType: StoryArcMediaType,
-  source: 'wikipedia' | 'fandom',
   sourceUrl: string
 ): StoryArcEntry[] {
   if (!extractText || extractText.trim().length < 40) return [];
@@ -268,21 +237,19 @@ export function extractArcsFromWikiExtract(
     }
     if (current && line.trim()) current.body.push(line.trim());
     else if (!current && line.trim()) {
-      current = { level: 2, title: 'Overview', body: [line.trim()] };
+      current = { level: 2, title: 'Story Arcs', body: [line.trim()] };
     }
   }
   if (current) sections.push(current);
 
   const arcs: StoryArcEntry[] = [];
-  let inStoryZone = source === 'fandom';
   let order = 1;
 
   for (const sec of sections) {
     const lower = sec.title.toLowerCase();
     if (/^(plot|story|story arcs|synopsis|sagas|arcs|seasons|canon arcs|anime arcs|manga arcs)$/i.test(lower)) {
-      inStoryZone = true;
       // Fandom Story_Arcs pages sometimes list all arcs as bullet/line entries right under == Story Arcs ==
-      if (sec.body.length > 0 && source === 'fandom') {
+      if (sec.body.length > 0) {
         for (const rawLine of sec.body) {
           const bullet = rawLine.match(/^(?:[*\-•]\s*)?(.{4,80}?\bArc\b(?:\s*\([^)]+\))?)\s*(?:[:—–\-]\s*(.+))?$/i);
           if (bullet) {
@@ -292,13 +259,13 @@ export function extractArcsFromWikiExtract(
             if (desc.length >= 24 && !arcs.some((a) => a.title.toLowerCase() === cleanTitle.toLowerCase())) {
               const { premise, recapSummary } = splitPremiseAndRecap(desc);
               arcs.push({
-                id: `${source}-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
+                id: `fandom-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
                 order,
                 title: cleanTitle,
                 rangeLabel: extractRangeLabel(rawName, desc, mediaType),
                 premise,
                 recapSummary,
-                source,
+                source: 'fandom',
                 sourceUrl,
               });
               order++;
@@ -310,13 +277,12 @@ export function extractArcsFromWikiExtract(
       continue;
     }
     if (sec.level === 2 && SKIP_SECTION_TITLES.has(lower)) {
-      if (source !== 'fandom') inStoryZone = false;
       continue;
     }
 
     const looksLikeArcTitle =
       /\b(arc|saga|part|season|prologue|epilogue|tournament|invasion|academy|exam|war|rebellion|chronicle)\b/i.test(sec.title) ||
-      (inStoryZone && sec.level >= 2 && !SKIP_SECTION_TITLES.has(lower));
+      (sec.level >= 2 && !SKIP_SECTION_TITLES.has(lower));
 
     if (!looksLikeArcTitle || SKIP_SECTION_TITLES.has(lower)) continue;
 
@@ -327,13 +293,13 @@ export function extractArcsFromWikiExtract(
     const cleanTitle = sec.title.replace(/\s*\((?:ch|ep|vol)[^)]*\)/i, '').trim();
     if (arcs.some((a) => a.title.toLowerCase() === cleanTitle.toLowerCase())) continue;
     arcs.push({
-      id: `${source}-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
+      id: `fandom-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
       order,
       title: cleanTitle,
       rangeLabel: extractRangeLabel(sec.title, rawBody, mediaType),
       premise,
       recapSummary,
-      source,
+      source: 'fandom',
       sourceUrl,
     });
     order++;
@@ -403,7 +369,7 @@ function fandomHtmlToExtractText(html: string): string {
     .trim();
 }
 
-/** Fetch Story Arcs directly from Fandom Wiki (MediaWiki API, free, no key). */
+/** Fetch Story Arcs purely from Fandom Wiki (MediaWiki API, free, no key). */
 async function fetchFandomArcs(
   titles: string[],
   mediaType: StoryArcMediaType
@@ -413,7 +379,7 @@ async function fetchFandomArcs(
 
   const trySlug = async (slug: string): Promise<{ arcs: StoryArcEntry[]; sourceUrl: string } | null> => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4200);
+    const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const apiBase = `https://${slug}.fandom.com/api.php`;
       const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|Arcs|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
@@ -425,16 +391,43 @@ async function fetchFandomArcs(
       const json = (await res.json()) as {
         query?: { pages?: Record<string, { pageid?: number; title?: string; fullurl?: string; extract?: string; missing?: string }> };
       };
-      const pages = Object.values(json?.query?.pages ?? {}).filter((p) => p && !p.missing && p.pageid);
-      if (pages.length === 0) return null;
+      let pages = Object.values(json?.query?.pages ?? {}).filter((p) => p && !p.missing && p.pageid);
+
+      // If exact Story_Arcs page names don't exist on this wiki, search inside this Fandom wiki for "Story Arcs"
+      if (pages.length === 0) {
+        const sUrl = `${apiBase}?action=query&list=search&srsearch=Story+Arcs&srlimit=3&format=json`;
+        const sRes = await fetch(sUrl, {
+          signal: ctrl.signal,
+          headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
+        });
+        if (sRes.ok) {
+          const sJson = (await sRes.json()) as { query?: { search?: Array<{ pageid: number; title: string }> } };
+          const hit = (sJson?.query?.search ?? []).find((h) => /\b(arc|saga|story)\b/i.test(h.title));
+          if (hit) {
+            const exUrl = `${apiBase}?action=query&pageids=${hit.pageid}&prop=extracts|info&inprop=url&explaintext=1&format=json`;
+            const exRes = await fetch(exUrl, {
+              signal: ctrl.signal,
+              headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
+            });
+            if (exRes.ok) {
+              const exJson = (await exRes.json()) as {
+                query?: { pages?: Record<string, { pageid?: number; title?: string; fullurl?: string; extract?: string }> };
+              };
+              pages = Object.values(exJson?.query?.pages ?? {}).filter((p) => p && p.pageid);
+            }
+          }
+        }
+      }
 
       for (const page of pages) {
-        const pageUrl = page.fullurl || `https://${slug}.fandom.com/wiki/${encodeURIComponent(String(page.title || 'Story_Arcs').replace(/\s+/g, '_'))}`;
+        const pageUrl =
+          page.fullurl ||
+          `https://${slug}.fandom.com/wiki/${encodeURIComponent(String(page.title || 'Story_Arcs').replace(/\s+/g, '_'))}`;
         if (page.extract && page.extract.trim().length >= 80) {
-          const arcs = extractArcsFromWikiExtract(page.extract, mediaType, 'fandom', pageUrl);
+          const arcs = extractArcsFromFandomExtract(page.extract, mediaType, pageUrl);
           if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
         }
-        // Fallback: parse HTML if Fandom's TextExtracts extension isn't enabled or returns empty on tables
+        // Fallback: parse HTML if Fandom's TextExtracts returns empty on tables/templates
         const pUrl = `${apiBase}?action=parse&page=${encodeURIComponent(String(page.title || 'Story_Arcs'))}&prop=text&format=json`;
         const pRes = await fetch(pUrl, {
           signal: ctrl.signal,
@@ -445,7 +438,7 @@ async function fetchFandomArcs(
           const rawHtml = pJson?.parse?.text?.['*'] || '';
           if (rawHtml.length > 100) {
             const plain = fandomHtmlToExtractText(rawHtml);
-            const arcs = extractArcsFromWikiExtract(plain, mediaType, 'fandom', pageUrl);
+            const arcs = extractArcsFromFandomExtract(plain, mediaType, pageUrl);
             if (arcs.length > 0) return { arcs, sourceUrl: pageUrl };
           }
         }
@@ -461,72 +454,6 @@ async function fetchFandomArcs(
   for (const slug of slugs) {
     const hit = await trySlug(slug);
     if (hit && hit.arcs.length > 0) return hit;
-  }
-  return null;
-}
-
-/** Fetch public Story Arcs from Wikipedia MediaWiki API with strict title & media-context verification. */
-async function fetchWikipediaArcs(
-  titles: string[],
-  mediaType: StoryArcMediaType
-): Promise<{ arcs: StoryArcEntry[]; sourceUrl: string } | null> {
-  const uniqueBaseTitles = [...new Set(titles.map(normalizeBaseTitle).filter((t) => t.length >= 2))];
-  if (uniqueBaseTitles.length === 0) return null;
-
-  const searchQueries: string[] = [];
-  for (const base of uniqueBaseTitles.slice(0, 2)) {
-    if (mediaType === 'manga') {
-      searchQueries.push(`"${base}" manhwa`, `"${base}" manga`, `"${base}" light novel`);
-    } else {
-      searchQueries.push(`"${base}" anime`, `"${base}" manga`);
-    }
-  }
-
-  for (const q of searchQueries) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 4200);
-    try {
-      const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
-        q
-      )}&srlimit=4&format=json&origin=*`;
-      const sRes = await fetch(searchUrl, {
-        signal: ctrl.signal,
-        headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
-      });
-      if (!sRes.ok) continue;
-      const sJson = (await sRes.json()) as { query?: { search?: Array<{ pageid: number; title: string }> } };
-      const hits = sJson?.query?.search ?? [];
-      // Strictly verify the Wikipedia title matches our anime/manga (NEVER fall back blindly to hits[0])
-      const best = hits.find((h) => isWikipediaTitleMatch(uniqueBaseTitles, h.title));
-      if (!best) continue;
-
-      const extractUrl = `https://en.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url&explaintext=1&pageids=${best.pageid}&format=json&origin=*`;
-      const eRes = await fetch(extractUrl, {
-        signal: ctrl.signal,
-        headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
-      });
-      if (!eRes.ok) continue;
-      const eJson = (await eRes.json()) as {
-        query?: { pages?: Record<string, { fullurl?: string; extract?: string }> };
-      };
-      const page = eJson?.query?.pages?.[String(best.pageid)];
-      if (!page?.extract) continue;
-
-      // Verify the article actually discusses anime/manga/manhwa/manhua/novel
-      if (!/\b(anime|manga|manhwa|manhua|webtoon|light novel|shonen|shounen|seinen|shojo|shoujo|japanese)\b/i.test(page.extract.slice(0, 1400))) {
-        continue;
-      }
-
-      const pageUrl = page.fullurl || `https://en.wikipedia.org/?curid=${best.pageid}`;
-      const arcs = extractArcsFromWikiExtract(page.extract, mediaType, 'wikipedia', pageUrl);
-      if (arcs.length > 0) {
-        return { arcs, sourceUrl: pageUrl };
-      }
-    } catch {
-      // Non-fatal fallback
-    } finally {
-      clearTimeout(timer);
-    }
   }
   return null;
 }
@@ -562,38 +489,27 @@ export async function fetchMediaStoryArcs(
       : Promise.resolve({ rowCount: 0, rows: [] }),
   ]);
 
-  let wikiArcs: StoryArcEntry[] = [];
+  let fandomArcs: StoryArcEntry[] = [];
   let source: MediaStoryArcsPayload['source'] = 'none';
   let sourceUrl = '';
 
   if (cacheRes.rowCount && cacheRes.rows[0]) {
     const row = cacheRes.rows[0];
-    wikiArcs = Array.isArray(row.arcs) ? (row.arcs as StoryArcEntry[]) : [];
-    source = (row.source as MediaStoryArcsPayload['source']) || 'none';
+    fandomArcs = Array.isArray(row.arcs) ? (row.arcs as StoryArcEntry[]) : [];
+    source = row.source === 'fandom' ? 'fandom' : 'none';
     sourceUrl = String(row.source_url || '');
   } else if (candidateTitles.length > 0) {
-    // Query Fandom Wiki and Wikipedia in parallel — pick whichever yields accurate, richer Story Arcs
-    const [fandomRes, wikiRes] = await Promise.allSettled([
-      fetchFandomArcs(candidateTitles, mediaType),
-      fetchWikipediaArcs(candidateTitles, mediaType),
-    ]);
-    const fandomHit = fandomRes.status === 'fulfilled' ? fandomRes.value : null;
-    const wikiHit = wikiRes.status === 'fulfilled' ? wikiRes.value : null;
-
-    if (fandomHit && fandomHit.arcs.length > 0 && (!wikiHit || fandomHit.arcs.length >= 2 || fandomHit.arcs.length >= wikiHit.arcs.length)) {
-      wikiArcs = fandomHit.arcs;
+    const fandomHit = await fetchFandomArcs(candidateTitles, mediaType).catch(() => null);
+    if (fandomHit && fandomHit.arcs.length > 0) {
+      fandomArcs = fandomHit.arcs;
       source = 'fandom';
       sourceUrl = fandomHit.sourceUrl;
-    } else if (wikiHit && wikiHit.arcs.length > 0) {
-      wikiArcs = wikiHit.arcs;
-      source = 'wikipedia';
-      sourceUrl = wikiHit.sourceUrl;
     }
 
     await db
       .query(
         'INSERT INTO media_story_arcs_cache(media_type, external_id, title, source, source_url, arcs, cache_ver, fetched_at) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,now()) ON CONFLICT(media_type, external_id) DO UPDATE SET title=excluded.title, source=excluded.source, source_url=excluded.source_url, arcs=excluded.arcs, cache_ver=excluded.cache_ver, fetched_at=now()',
-        [mediaType, externalId, candidateTitles[0].slice(0, 200), source, sourceUrl, JSON.stringify(wikiArcs), STORY_ARCS_CACHE_VERSION]
+        [mediaType, externalId, candidateTitles[0].slice(0, 200), source, sourceUrl, JSON.stringify(fandomArcs), STORY_ARCS_CACHE_VERSION]
       )
       .catch(() => {});
   }
@@ -610,9 +526,9 @@ export async function fetchMediaStoryArcs(
     createdAt: r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : undefined,
   }));
 
-  const merged = [...communityArcs, ...wikiArcs].sort((a, b) => a.order - b.order);
+  const merged = [...communityArcs, ...fandomArcs].sort((a, b) => a.order - b.order);
   const finalSource: MediaStoryArcsPayload['source'] =
-    wikiArcs.length > 0 ? source : communityArcs.length > 0 ? 'community' : 'none';
+    fandomArcs.length > 0 ? 'fandom' : communityArcs.length > 0 ? 'community' : 'none';
 
   let progress: MediaProgressRecord | null = null;
   if (progRes.rowCount && progRes.rows[0]) {

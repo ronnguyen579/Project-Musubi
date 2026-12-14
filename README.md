@@ -25,7 +25,7 @@ Hệ thống học **Taste DNA đa phương thức** (thể loại, mô típ, đ
 ### 1. Lapsed User Catch-Up, Story Arc Recap & Manhwa/Manhua (Mới ở v1.2.0)
 - **Tóm tắt chia theo Story Arc (Progressive Disclosure):** Mỗi Arc hiển thị sẵn *Tên Arc + Khoảng chương/tập + 1 câu bối cảnh mở đầu không spoil* để nhận diện vị trí; phần tóm tắt diễn biến chi tiết được **đóng kín mặc định** và đánh dấu cảnh báo các Arc nằm sau mốc đọc hiện tại.
 - **Điểm neo trí nhớ (Memory Anchor):** Lưu số chương/tập đang dừng, Arc hiện tại, trạng thái (`Đang theo dõi`, `Tạm nghỉ`, `Hoàn thành`, `Tạm drop`) và ghi chú 1 dòng ngay trong hồ sơ Anime / YomiMatch / My Library. Tự động tính số chương/tập mới ra thêm và số ngày bỏ dở.
-- **Nguồn dữ liệu kép:** Tự động lấy & cache Story Arc từ **Wikipedia MediaWiki API** (30 ngày) kết hợp **Đóng góp cộng đồng (Community Arc Notes)**.
+- **Nguồn dữ liệu kép:** Tự động lấy & cache Story Arc từ **Fandom Wiki API** (30 ngày) kết hợp **Đóng góp cộng đồng (Community Arc Notes)**.
 - **Dải Lapsed Catch-Up trong My Library:** Hiển thị ngay các bộ đang đọc/xem dở kèm badge tiến độ (`Ch. 85` / `Ep. 12`) trên từng thẻ poster.
 - **Mở rộng YomiMatch cho Manhwa & Manhua:** Bổ sung lát cắt dữ liệu AniList riêng cho **Manhwa (KR)** và **Manhua (CN)** cùng bộ lọc 5 chế độ (`Tất cả` · `Manga (JP)` · `Manhwa (KR)` · `Manhua (CN)` · `Light Novel`).
 
