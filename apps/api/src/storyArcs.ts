@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 4;
+const STORY_ARCS_CACHE_VERSION = 5;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -148,6 +148,17 @@ const FANDOM_SLUG_ALIASES: Array<[RegExp, string[]]> = [
   [/konosuba/i, ['konosuba']],
   [/shield hero|tate no yuusha/i, ['shield-hero']],
   [/shangri-la frontier/i, ['shangri-la-frontier']],
+  [/returner'?s magic/i, ['a-returners-magic-should-be-special']],
+  [/sss-?class (?:suicide|revival) hunter/i, ['sss-class-suicide-hunter']],
+  [/northern blade/i, ['legend-of-the-northern-blade']],
+  [/nano machine/i, ['nano-machine']],
+  [/eleceed/i, ['eleceed']],
+  [/mercenary enrollment|teenage mercenary/i, ['mercenary-enrollment']],
+  [/murim login/i, ['murim-login']],
+  [/regressor instruction manual/i, ['regressor-instruction-manual']],
+  [/world after the fall/i, ['the-world-after-the-fall']],
+  [/martial peak/i, ['martial-peak']],
+  [/tales of demons and gods/i, ['tales-of-demons-and-gods']],
 ];
 
 /** Strip season/part/sequel suffixes so franchise-level Fandom pages match cleanly. */
@@ -352,8 +363,9 @@ export function computeCatchUpDelta(input: {
   };
 }
 
-/** Build candidate Fandom subdomains for a series title + optional alternative title. */
-function buildFandomSlugCandidates(titles: string[]): string[] {
+/** Build candidate Fandom subdomains for a series title + optional alternative title.
+ * Handles apostrophes ("Returner's" -> "returners"), leading articles, compact joined names, and media suffixes. */
+export function buildFandomSlugCandidates(titles: string[]): string[] {
   const slugs: string[] = [];
   const add = (s: string) => {
     const clean = s.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
@@ -365,12 +377,31 @@ function buildFandomSlugCandidates(titles: string[]): string[] {
     for (const [re, mapped] of FANDOM_SLUG_ALIASES) {
       if (re.test(t) || re.test(base)) mapped.forEach(add);
     }
-    const dashed = base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const compact = base.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    add(dashed);
-    add(compact);
+
+    // Strip apostrophes BEFORE converting spaces/punctuation to hyphens ("Returner's" -> "returners")
+    const variants = [base];
+    const noLeadingArticle = base.replace(/^(?:the|a|an)\s+/i, '').trim();
+    if (noLeadingArticle && noLeadingArticle !== base) variants.push(noLeadingArticle);
+    const beforeColon = base.split(/[:–—]/)[0]?.trim();
+    if (beforeColon && beforeColon.length >= 3 && beforeColon !== base) variants.push(beforeColon);
+
+    for (const v of variants) {
+      const noApostrophe = v.replace(/['’`]/g, '');
+      const dashed = noApostrophe.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const compact = noApostrophe.toLowerCase().replace(/[^a-z0-9]+/g, '');
+      add(dashed);
+      add(compact);
+    }
   }
-  return slugs.slice(0, 6);
+
+  // Add common Fandom disambiguation suffixes for the primary dashed slug
+  const primaryDashed = slugs[0];
+  if (primaryDashed) {
+    add(`${primaryDashed}-manhwa`);
+    add(`${primaryDashed}-manga`);
+    add(`${primaryDashed}-anime`);
+  }
+  return slugs.slice(0, 10);
 }
 
 /** Convert Fandom HTML (action=parse fallback) into MediaWiki heading-delimited plain text + pipe-delimited table rows. */
@@ -412,7 +443,7 @@ async function fetchFandomArcs(
     const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const apiBase = `https://${slug}.fandom.com/api.php`;
-      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Arcs|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
+      const qUrl = `${apiBase}?action=query&titles=Story_Arcs|Story_arcs|List_of_Story_Arcs|List_of_Arcs|List_of_arcs|Arcs|Story_Arc|Arc_List|Anime_Arcs|Manga_Arcs&prop=extracts|info&inprop=url&explaintext=1&redirects=1&format=json`;
       const res = await fetch(qUrl, {
         signal: ctrl.signal,
         headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
@@ -481,9 +512,48 @@ async function fetchFandomArcs(
     }
   };
 
-  for (const slug of slugs) {
-    const hit = await trySlug(slug);
-    if (hit && hit.arcs.length > 0) return hit;
+  // Probe slug candidates in parallel batches so even 10 variants finish in ~1–2s
+  for (let i = 0; i < slugs.length; i += 5) {
+    const batch = slugs.slice(i, i + 5);
+    const settled = await Promise.allSettled(batch.map((slug) => trySlug(slug)));
+    for (const res of settled) {
+      if (res.status === 'fulfilled' && res.value && res.value.arcs.length > 0) {
+        return res.value;
+      }
+    }
+  }
+
+  // Final fallback: ask Fandom's UnifiedSearch for matching wiki subdomains we couldn't guess by slug rules
+  const searchBase = normalizeBaseTitle(titles[0] || '');
+  if (searchBase.length >= 3) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3500);
+    try {
+      const uUrl = `https://community.fandom.com/wikia.php?controller=UnifiedSearch&method=getWikis&query=${encodeURIComponent(searchBase)}&limit=4`;
+      const uRes = await fetch(uUrl, {
+        signal: ctrl.signal,
+        headers: { 'User-Agent': 'ProjectMusubi/1.2 (Academic Computational Thinking Project)' },
+      });
+      if (uRes.ok) {
+        const uJson = (await uRes.json()) as { items?: Array<{ url?: string; name?: string }> };
+        const extraSlugs = (uJson?.items ?? [])
+          .map((it) => String(it.url || '').match(/^https?:\/\/([a-z0-9-]+)\.fandom\.com/i)?.[1]?.toLowerCase() || '')
+          .filter((s) => s.length >= 3 && !slugs.includes(s))
+          .slice(0, 3);
+        if (extraSlugs.length > 0) {
+          const extraSettled = await Promise.allSettled(extraSlugs.map((slug) => trySlug(slug)));
+          for (const res of extraSettled) {
+            if (res.status === 'fulfilled' && res.value && res.value.arcs.length > 0) {
+              return res.value;
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      clearTimeout(timer);
+    }
   }
   return null;
 }
