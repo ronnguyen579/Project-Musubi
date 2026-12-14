@@ -40,7 +40,7 @@ export interface MediaStoryArcsPayload {
   progress: MediaProgressRecord | null;
 }
 
-const STORY_ARCS_CACHE_VERSION = 3;
+const STORY_ARCS_CACHE_VERSION = 4;
 
 const SKIP_SECTION_TITLES = new Set([
   'plot',
@@ -215,15 +215,15 @@ export function splitPremiseAndRecap(rawText: string): { premise: string; recapS
 }
 
 /**
- * Parse a Fandom MediaWiki plain-text extract (headings `== Heading ==` OR structured bullet lines)
- * into structured Story Arc cards.
+ * Parse a Fandom MediaWiki plain-text extract (headings `== Heading ==`, bullet lists, OR table rows)
+ * into structured Story Arc cards — even when only the Arc title & chapter/episode range exist.
  */
 export function extractArcsFromFandomExtract(
   extractText: string,
   mediaType: StoryArcMediaType,
   sourceUrl: string
 ): StoryArcEntry[] {
-  if (!extractText || extractText.trim().length < 40) return [];
+  if (!extractText || extractText.trim().length < 20) return [];
   const lines = extractText.split(/\r?\n/);
   const sections: Array<{ level: number; title: string; body: string[] }> = [];
   let current: { level: number; title: string; body: string[] } | null = null;
@@ -244,38 +244,73 @@ export function extractArcsFromFandomExtract(
 
   const arcs: StoryArcEntry[] = [];
   let order = 1;
+  const MAX_ARCS = 45;
+
+  const pushArc = (rawTitle: string, rawBody: string) => {
+    const cleanTitle = cleanWikiText(rawTitle)
+      .replace(/^\d+\.\s*/, '')
+      .replace(/\s*\((?:ch|ep|vol|chapter|episode|volume)[^)]*\)/gi, '')
+      .trim();
+    if (!cleanTitle || cleanTitle.length < 3 || cleanTitle.length > 100) return;
+    const lowerTitle = cleanTitle.toLowerCase();
+    if (SKIP_SECTION_TITLES.has(lowerTitle) || /^(arc|arcs|story arcs|list of arcs|chapters?|episodes?|#)$/i.test(lowerTitle)) {
+      return;
+    }
+    if (arcs.some((a) => a.title.toLowerCase() === lowerTitle)) return;
+
+    const { premise, recapSummary } = rawBody.trim().length >= 20 ? splitPremiseAndRecap(rawBody) : { premise: '', recapSummary: '' };
+    arcs.push({
+      id: `fandom-${order}-${lowerTitle.replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
+      order,
+      title: cleanTitle,
+      rangeLabel: extractRangeLabel(rawTitle, rawBody, mediaType),
+      premise,
+      recapSummary,
+      source: 'fandom',
+      sourceUrl,
+    });
+    order++;
+  };
 
   for (const sec of sections) {
     const lower = sec.title.toLowerCase();
-    if (/^(plot|story|story arcs|synopsis|sagas|arcs|seasons|canon arcs|anime arcs|manga arcs)$/i.test(lower)) {
-      // Fandom Story_Arcs pages sometimes list all arcs as bullet/line entries right under == Story Arcs ==
-      if (sec.body.length > 0) {
-        for (const rawLine of sec.body) {
-          const bullet = rawLine.match(/^(?:[*\-•]\s*)?(.{4,80}?\bArc\b(?:\s*\([^)]+\))?)\s*(?:[:—–\-]\s*(.+))?$/i);
-          if (bullet) {
-            const rawName = cleanWikiText(bullet[1]);
-            const cleanTitle = rawName.replace(/\s*\((?:ch|ep|vol)[^)]*\)/i, '').trim();
-            const desc = cleanWikiText(bullet[2] || '');
-            if (desc.length >= 24 && !arcs.some((a) => a.title.toLowerCase() === cleanTitle.toLowerCase())) {
-              const { premise, recapSummary } = splitPremiseAndRecap(desc);
-              arcs.push({
-                id: `fandom-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
-                order,
-                title: cleanTitle,
-                rangeLabel: extractRangeLabel(rawName, desc, mediaType),
-                premise,
-                recapSummary,
-                source: 'fandom',
-                sourceUrl,
-              });
-              order++;
-              if (arcs.length >= 20) return arcs;
+    if (/^(plot|story|story arcs|list of story arcs|list of arcs|synopsis|sagas|arcs|seasons|canon arcs|anime arcs|manga arcs)$/i.test(lower)) {
+      // Parse bullet lists or table rows (e.g. "* Romance Dawn Arc (Chapters 1–7)" or "* Land of Waves | Ch. 9–33")
+      for (const rawLine of sec.body) {
+        if (arcs.length >= MAX_ARCS) return arcs;
+        const cleanLine = rawLine.replace(/^[*\-•]\s*/, '').trim();
+        if (!cleanLine || cleanLine.length < 4) continue;
+
+        // 1) Table row format converted with " | ": "Arc Name | Ch. 1–10 | Ep. 1–5 | optional summary"
+        if (cleanLine.includes(' | ')) {
+          const cells = cleanLine.split(' | ').map(cleanWikiText).filter(Boolean);
+          if (cells.length >= 1 && !/^(arc|name|title|chapter|chapters|episode|episodes|no\.?|#)$/i.test(cells[0])) {
+            const nameCell = cells[0];
+            const rest = cells.slice(1).join(' ');
+            const hasArcOrRange = /\b(arc|saga|prologue|epilogue|part|season|ch\.?|chapters?|ep\.?|episodes?|vol\.?)\b/i.test(`${nameCell} ${rest}`);
+            if (hasArcOrRange) {
+              pushArc(nameCell, rest);
+              continue;
             }
           }
+        }
+
+        // 2) Bullet/line format: "Romance Dawn Arc (Chapters 1–7): optional description"
+        const bullet = cleanLine.match(/^(.{3,90}?\b(?:Arc|Saga|Prologue|Epilogue)\b(?:\s*\([^)]+\))?)\s*(?:[:—–\-]\s*(.+))?$/i);
+        if (bullet) {
+          pushArc(bullet[1], bullet[2] || '');
+          continue;
+        }
+
+        // 3) Line with explicit chapter/episode range even without the word "Arc": "Shibuya Incident (Ch. 79–136)"
+        const rangeBullet = cleanLine.match(/^(.{3,75}?)\s*(\((?:ch|chapters?|ep|episodes?|vol|volumes?)\.?[^)]+\))\s*(?:[:—–\-]\s*(.+))?$/i);
+        if (rangeBullet) {
+          pushArc(`${rangeBullet[1]} ${rangeBullet[2]}`, `${rangeBullet[2]} ${rangeBullet[3] || ''}`);
         }
       }
       continue;
     }
+
     if (sec.level === 2 && SKIP_SECTION_TITLES.has(lower)) {
       continue;
     }
@@ -287,23 +322,8 @@ export function extractArcsFromFandomExtract(
     if (!looksLikeArcTitle || SKIP_SECTION_TITLES.has(lower)) continue;
 
     const rawBody = sec.body.join(' ');
-    const { premise, recapSummary } = splitPremiseAndRecap(rawBody);
-    if (recapSummary.length < 30) continue;
-
-    const cleanTitle = sec.title.replace(/\s*\((?:ch|ep|vol)[^)]*\)/i, '').trim();
-    if (arcs.some((a) => a.title.toLowerCase() === cleanTitle.toLowerCase())) continue;
-    arcs.push({
-      id: `fandom-${order}-${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 28)}`,
-      order,
-      title: cleanTitle,
-      rangeLabel: extractRangeLabel(sec.title, rawBody, mediaType),
-      premise,
-      recapSummary,
-      source: 'fandom',
-      sourceUrl,
-    });
-    order++;
-    if (arcs.length >= 20) break;
+    pushArc(sec.title, rawBody);
+    if (arcs.length >= MAX_ARCS) break;
   }
 
   return arcs;
@@ -353,7 +373,7 @@ function buildFandomSlugCandidates(titles: string[]): string[] {
   return slugs.slice(0, 6);
 }
 
-/** Convert Fandom HTML (action=parse fallback) into MediaWiki heading-delimited plain text. */
+/** Convert Fandom HTML (action=parse fallback) into MediaWiki heading-delimited plain text + pipe-delimited table rows. */
 function fandomHtmlToExtractText(html: string): string {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -362,8 +382,18 @@ function fandomHtmlToExtractText(html: string): string {
       const eq = '='.repeat(Number(lvl));
       return `\n${eq} ${cleanWikiText(inner)} ${eq}\n`;
     })
+    .replace(/<tr[^>]*>([\s\S]*?)<\/tr>/gi, (_m, rowHtml) => {
+      const cells: string[] = [];
+      const cellRe = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi;
+      let cm: RegExpExecArray | null;
+      while ((cm = cellRe.exec(rowHtml)) !== null) {
+        const txt = cleanWikiText(cm[1]);
+        if (txt) cells.push(txt);
+      }
+      return cells.length ? `\n* ${cells.join(' | ')}\n` : '\n';
+    })
     .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => `\n* ${cleanWikiText(inner)}\n`)
-    .replace(/<\/(?:p|tr|div)>/gi, '\n')
+    .replace(/<\/(?:p|div)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
